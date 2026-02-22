@@ -21,7 +21,6 @@ func main() {
 	defer l.Close()
 	fmt.Println("Listeneing on " + l.Addr().String())
 
-
 	for {
 		conn, err := l.Accept()
 		if err != nil {
@@ -29,7 +28,6 @@ func main() {
 			os.Exit(1)
 		}
 		conn.Write([]byte("+PONG\r\n"))
-		conn.Close()
 	}
 
 }
