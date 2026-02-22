@@ -33,7 +33,7 @@ func main() {
 
 	for scanner.Scan() {
 		scanner.Text()
-		conn.Write([]byte("+PONG\r\n"))
+		fmt.Fprintf(conn, "%s", "+PONG\r\n")
 	}
 
 }
