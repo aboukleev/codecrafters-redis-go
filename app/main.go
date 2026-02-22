@@ -29,11 +29,14 @@ func main() {
 	}
 	defer conn.Close()
 
-	scanner := bufio.NewScanner(conn)
+	reader := bufio.NewScanner(conn)
 
-	for scanner.Scan() {
-		scanner.Text()
-		fmt.Fprintf(conn, "%s", "+PONG\r\n")
+	for reader.Scan() {
+		command := reader.Text()
+		println(command)
+		if command == "PING" {
+			fmt.Fprintf(conn, "%s", "+PONG\r\n")
+		}
 	}
 
 }
