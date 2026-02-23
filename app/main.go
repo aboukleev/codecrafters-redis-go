@@ -22,21 +22,31 @@ func main() {
 	defer l.Close()
 	fmt.Println("Listeneing on " + l.Addr().String())
 
-	conn, err := l.Accept()
-	if err != nil {
-		fmt.Println("Error accepting connection: ", err.Error())
-		os.Exit(1)
+	for {
+		conn, err := l.Accept()
+		if err != nil {
+			fmt.Println("Error accepting connection: ", err.Error())
+			os.Exit(1)
+		}
+
+		go handleConnection(conn)
+
 	}
-	defer conn.Close()
+
+}
+
+func handleConnection(conn net.Conn) (err error) {
+	defer func() { println("Connection processing finished", conn.RemoteAddr().String()) }()
 
 	reader := bufio.NewScanner(conn)
 
 	for reader.Scan() {
 		command := reader.Text()
-		println(command)
+		println("Connection: ", conn.RemoteAddr().String(), "Command: ", command)
 		if command == "PING" {
 			fmt.Fprintf(conn, "%s", "+PONG\r\n")
 		}
 	}
 
+	return
 }
