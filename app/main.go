@@ -11,9 +11,7 @@ import (
 	"strings"
 )
 
-// Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
-var _ = net.Listen
-var _ = os.Exit
+var vals = make(map[string]string)
 
 func main() {
 	fmt.Println("Logs from your program will appear here!")
@@ -39,23 +37,23 @@ func main() {
 
 }
 
-func handleConnection(conn net.Conn) (error) {
+func handleConnection(conn net.Conn) error {
 	println("Connection: ", conn.RemoteAddr().String())
 	defer func() { println("Connection processing finished", conn.RemoteAddr().String()) }()
 
 	reader := bufio.NewReader(conn)
 
-	for  {
-		args,err := parseRequest(reader)
+	for {
+		args, err := parseRequest(reader)
 		if err == io.EOF {
 			break
 		}
-	 	fmt.Fprintf(os.Stdout, "Args:%v\n", args)
+		fmt.Fprintf(os.Stdout, "Args:%v\n", args)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%v\n", err)
-			continue;
+			continue
 		}
-		err = handleCommand(args, conn) 
+		err = handleCommand(args, conn)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%v\n", err)
 			continue
@@ -72,7 +70,7 @@ func parseRequest(r *bufio.Reader) ([]string, error) {
 	}
 	switch b {
 	case '*':
-		return parseArrayOfBulkStrings(r)	
+		return parseArrayOfBulkStrings(r)
 	default:
 		return nil, errors.New("Unsupported type")
 	}
@@ -87,7 +85,7 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b != '\n'{
+	if b != '\n' {
 		return nil, errors.New("Bad delimiter")
 	}
 	length, err := strconv.ParseInt(lengthStr[:len(lengthStr)-1], 0, 0)
@@ -98,11 +96,11 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, error) {
 		return nil, nil
 	}
 	args := make([]string, 0, length)
-	for i :=0; i < int(length); i++ {
+	for i := 0; i < int(length); i++ {
 		str, err := parseBulkString(r)
 		if err != nil {
-			return nil, err	
-		} 
+			return nil, err
+		}
 		args = append(args, str)
 	}
 	if len(args) < int(length) {
@@ -111,7 +109,6 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, error) {
 	}
 	return args, nil
 }
-
 
 func parseBulkString(r *bufio.Reader) (string, error) {
 	b, err := r.ReadByte()
@@ -129,7 +126,7 @@ func parseBulkString(r *bufio.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if b != '\n'{
+	if b != '\n' {
 		return "", errors.New("Bad delimiter")
 	}
 	length, err := strconv.ParseInt(lengthStr[:len(lengthStr)-1], 0, 0)
@@ -139,7 +136,7 @@ func parseBulkString(r *bufio.Reader) (string, error) {
 	if length == -1 {
 		return "", nil
 	}
-	buf := make([]byte, length + 2)
+	buf := make([]byte, length+2)
 	n, err := io.ReadFull(r, buf)
 	if err != nil {
 		return "", err
@@ -153,19 +150,21 @@ func parseBulkString(r *bufio.Reader) (string, error) {
 	return string(buf[:len(buf)-2]), nil
 }
 
-
-
 func handleCommand(args []string, conn net.Conn) error {
-	 cmd := strings.ToUpper(args[0])
+	cmd := strings.ToUpper(args[0])
 
-	 switch cmd {
-	 case "PING":
+	switch cmd {
+	case "PING":
 		return handlePing(conn)
-	 case "ECHO":	
+	case "ECHO":
 		return handleEcho(args[1:], conn)
-	 default:
+	case "SET":
+		return handleSet(args[1:], conn)
+	case "GET":
+		return handleGet(args[1:], conn)
+	default:
 		return errors.New("Bad command")
-	 }
+	}
 }
 
 func handlePing(conn net.Conn) error {
@@ -181,5 +180,25 @@ func handleEcho(args []string, conn net.Conn) error {
 	return nil
 }
 
+func handleSet(args []string, conn net.Conn) error {
+	if len(args) < 2 {
+		return errors.New("Set requieres argument")
+	}
+	vals[args[0]] = args[1]
+	fmt.Fprintf(conn, "+OK\r\n")
+	return nil
+}
 
+func handleGet(args []string, conn net.Conn) error {
+	if len(args) < 1 {
+		return errors.New("Get requieres argument")
+	}
+	val, ok := vals[args[0]]
+	if ok {
+		fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(val), val)
+	} else {
+		fmt.Fprintf(conn, "$-1\r\n")
+	}
 
+	return nil
+}
