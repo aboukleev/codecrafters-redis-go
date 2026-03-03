@@ -5,13 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
-var vals = make(map[string]string)
+type item struct {
+	val string
+	expiry int64
+}
+
+var vals = make(map[string]item)
 
 func main() {
 	fmt.Println("Logs from your program will appear here!")
@@ -22,7 +29,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer l.Close()
-	fmt.Println("Listeneing on " + l.Addr().String())
+	fmt.Println("Listening on " + l.Addr().String())
 
 	for {
 		conn, err := l.Accept()
@@ -184,7 +191,16 @@ func handleSet(args []string, conn net.Conn) error {
 	if len(args) < 2 {
 		return errors.New("Set requieres argument")
 	}
-	vals[args[0]] = args[1]
+	if len(args) == 2 {
+		vals[args[0]] = item{args[1], math.MaxInt64}
+	}
+	if len(args) == 4 {
+		expiry, err := parseExpiryTime(args[2], args[3])
+		if err != nil {
+			return err
+		}
+		vals[args[0]] = item{args[1], time.Now().UnixMilli() + int64(expiry)}
+	}
 	fmt.Fprintf(conn, "+OK\r\n")
 	return nil
 }
@@ -193,12 +209,32 @@ func handleGet(args []string, conn net.Conn) error {
 	if len(args) < 1 {
 		return errors.New("Get requieres argument")
 	}
-	val, ok := vals[args[0]]
-	if ok {
-		fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(val), val)
-	} else {
+	item, ok := vals[args[0]]
+	if !ok || item.expiry < time.Now().UnixMilli() {
+		delete(vals, args[0])
 		fmt.Fprintf(conn, "$-1\r\n")
-	}
+	} else {
+		fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(item.val), item.val)
+	} 
 
 	return nil
+}
+
+
+func parseExpiryTime(unit string, amtStr string) (int64, error) {
+	var multiplier int64
+	switch strings.ToUpper(unit) {
+	case "EX":
+		multiplier = 1000
+	case "PX":
+		multiplier = 1
+	default:
+		return 0, errors.New("Unsupported time unit")
+	}
+
+	amt, err := strconv.ParseInt(amtStr, 0, 0)
+	if err != nil {
+		return 0, err
+	}
+	return amt * multiplier, nil
 }
