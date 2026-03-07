@@ -25,6 +25,23 @@ func handleRpush(args []string, conn net.Conn) error {
 	return nil
 }
 
+func handleLpush(args []string, conn net.Conn) error {
+	if len(args) < 2 {
+		return errors.New("LPUSH requires at least 2 arguments: list, element1, element2, ...")
+	}
+	name := args[0]
+	value := args[1:]
+	prepend := make([]string, len(value))
+	for i := range value {
+		prepend[len(value)-i-1] = value[i]
+	}
+	list := lists[name]
+	list = append(prepend, list...)
+	lists[name] = list
+	fmt.Fprintf(conn, ":%d\r\n", len(list))
+	return nil
+}
+
 func handlLrange(args []string, conn net.Conn) error {
 	if len(args) != 3 {
 		return errors.New("RPUSH requires 3 arguments: list, start, stop")
@@ -46,7 +63,7 @@ func handlLrange(args []string, conn net.Conn) error {
 	}
 
 	if start < 0 {
-		start = max(0, len(list) + start)
+		start = max(0, len(list)+start)
 	}
 	if int(start) > len(list) {
 		list = []string{}
@@ -54,7 +71,7 @@ func handlLrange(args []string, conn net.Conn) error {
 	}
 
 	if end < 0 {
-		end = max(0, len(list) + end)
+		end = max(0, len(list)+end)
 	}
 	if int(end) > len(list) {
 		end = len(list) - 1
