@@ -11,7 +11,7 @@ import (
 
 func main() {
 	//l, err := net.Listen("tcp", "127.0.0.1:50000")
-	l, err := net.Listen("tcp", "127.0.0.1:6357")
+	l, err := net.Listen("tcp", "127.0.0.1:6379")
 	if err != nil {
 		println("Failed to start connection ", err)
 		os.Exit(1)
