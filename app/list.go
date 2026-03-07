@@ -47,20 +47,35 @@ func handlLlen(args []string, conn net.Conn) error {
 }
 
 func handlLpop(args []string, conn net.Conn) error {
-	if len(args) != 1 {
-		return errors.New("LPOP <list_name>")
+	if len(args) == 0 {
+		return errors.New("LPOP <list_name> (number of elements to pop)")
 	}
+
 	list, ok := lists[args[0]]
 	if !ok || len(list) == 0 {
 		return marshalNilBulkString(conn)
-	}	
-	lists[args[0]] = list[1:]
-	return marshalBulkString(list[0], conn)
+	}
+	
+	
+	if len(args) > 1 {
+		end, err := strconv.Atoi(args[1])
+		if err != nil {
+			return err
+		}
+		end = min(len(list), end)
+		end = max(0, end)
+		lists[args[0]] = list[end:]
+		return marshalArrayOfStrings(list[0:end], conn)
+	} else {
+		lists[args[0]] = list[1:]
+		return marshalBulkString(lists[args[0]][0], conn)
+	}
+
 }
 
 func handlLrange(args []string, conn net.Conn) error {
 	if len(args) != 3 {
-		return errors.New("RPUSH requires 3 arguments: list, start, stop")
+		return errors.New("LRANGE requires 3 arguments: list, start, stop")
 	}
 
 	start, err := strconv.Atoi(args[1])
@@ -96,10 +111,3 @@ func handlLrange(args []string, conn net.Conn) error {
 	return marshalArrayOfStrings(list[start:end+1], conn)
 }
 
-func max(a int, b int) int {
-	if a >= b {
-		return a
-	} else {
-		return b
-	}
-}
