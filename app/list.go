@@ -51,8 +51,8 @@ func handlLrange(args []string, conn net.Conn) error {
 	}
 
 	if int(end) > len(list) {
-		end = len(list)
+		end = len(list) - 1
 	}
 
-	return marshalArrayOfStrings(list[start:end+1], conn)
+	return marshalArrayOfStrings(list[start:end], conn)
 }
