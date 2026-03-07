@@ -83,6 +83,8 @@ func handleCommand(args []string, conn net.Conn) error {
 		return handleGet(args[1:], conn)
 	case "RPUSH":
 		return handleRpush(args[1:], conn)
+	case "LRANGE":
+		return handlLrange(args[1:], conn)
 	default:
 		return errors.New("Bad command")
 	}
