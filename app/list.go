@@ -68,7 +68,7 @@ func handlLpop(args []string, conn net.Conn) error {
 		return marshalArrayOfStrings(list[0:end], conn)
 	} else {
 		lists[args[0]] = list[1:]
-		return marshalBulkString(lists[args[0]][0], conn)
+		return marshalBulkString(list[0], conn)
 	}
 
 }
