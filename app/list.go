@@ -45,14 +45,28 @@ func handlLrange(args []string, conn net.Conn) error {
 		list = []string{}
 	}
 
+	if start < 0 {
+		start = max(0, len(list) + start)
+	}
 	if int(start) > len(list) {
 		list = []string{}
 		start = 0
 	}
 
+	if end < 0 {
+		end = max(0, len(list) + end)
+	}
 	if int(end) > len(list) {
 		end = len(list) - 1
 	}
 
 	return marshalArrayOfStrings(list[start:end+1], conn)
+}
+
+func max(a int, b int) int {
+	if a >= b {
+		return a
+	} else {
+		return b
+	}
 }
