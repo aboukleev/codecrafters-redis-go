@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"net"
 	"strconv"
 )
@@ -21,8 +20,7 @@ func handleRpush(args []string, conn net.Conn) error {
 	}
 	list = append(list, value...)
 	lists[name] = list
-	fmt.Fprintf(conn, ":%d\r\n", len(list))
-	return nil
+	return marshalInt(len(list), conn)
 }
 
 func handleLpush(args []string, conn net.Conn) error {
@@ -38,8 +36,14 @@ func handleLpush(args []string, conn net.Conn) error {
 	list := lists[name]
 	list = append(prepend, list...)
 	lists[name] = list
-	fmt.Fprintf(conn, ":%d\r\n", len(list))
-	return nil
+	return marshalInt(len(list), conn)
+}
+
+func handlLlen(args []string, conn net.Conn) error {
+	if len(args) != 1 {
+		return errors.New("LLEN <list_name>")
+	}
+	return marshalInt(len(lists[args[0]]), conn)
 }
 
 func handlLrange(args []string, conn net.Conn) error {

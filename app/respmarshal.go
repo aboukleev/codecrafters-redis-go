@@ -19,3 +19,8 @@ func marshalArrayOfStrings(arr []string, conn net.Conn) error {
 	}
 	return nil
 }
+
+func marshalInt(i int, conn net.Conn) error {
+	_, err := fmt.Fprintf(conn, ":%d\r\n", i)
+	return err
+}
