@@ -13,7 +13,7 @@ func marshalArrayOfStrings(arr []string, conn net.Conn) error {
 		if _, err := fmt.Fprintf(conn, "$%d\r\n", len(arr[i])); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(conn, "$%v\r\n", arr[i]); err != nil {
+		if _, err := fmt.Fprintf(conn, "%v\r\n", arr[i]); err != nil {
 			return err
 		}
 	}
