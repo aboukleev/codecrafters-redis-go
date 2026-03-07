@@ -88,7 +88,9 @@ func handleCommand(args []string, conn net.Conn) error {
 	case "LRANGE":
 		return handlLrange(args[1:], conn)
 	case "LLEN":
-		return handlLlen(args[1:], conn)	
+		return handlLlen(args[1:], conn)
+	case "LPOP":
+		return handlLpop(args[1:], conn)
 	default:
 		return errors.New("Bad command")
 	}

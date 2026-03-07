@@ -46,6 +46,18 @@ func handlLlen(args []string, conn net.Conn) error {
 	return marshalInt(len(lists[args[0]]), conn)
 }
 
+func handlLpop(args []string, conn net.Conn) error {
+	if len(args) != 1 {
+		return errors.New("LPOP <list_name>")
+	}
+	list, ok := lists[args[0]]
+	if !ok || len(list) == 0 {
+		return marshalNilBulkString(conn)
+	}	
+	lists[args[0]] = list[1:]
+	return marshalBulkString(list[0], conn)
+}
+
 func handlLrange(args []string, conn net.Conn) error {
 	if len(args) != 3 {
 		return errors.New("RPUSH requires 3 arguments: list, start, stop")
