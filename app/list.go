@@ -9,7 +9,7 @@ import (
 var lists = make(map[string][]string)
 
 func handleRpush(args []string, conn net.Conn) error {
-	if len(args) != 2 {
+	if len(args) < 2 {
 		return errors.New("RPUSH requires 2 arguments: list, element")
 	}
 	var name = args[0]
