@@ -73,14 +73,13 @@ func handleCommand(args []string, conn net.Conn) error {
 	cmd := strings.ToUpper(args[0])
 
 	switch cmd {
-	case "PING":
-		return handlePing(conn)
-	case "ECHO":
-		return handleEcho(args[1:], conn)
+	//map
 	case "SET":
 		return handleSet(args[1:], conn)
 	case "GET":
 		return handleGet(args[1:], conn)
+
+	//list
 	case "RPUSH":
 		return handleRpush(args[1:], conn)
 	case "LPUSH":
@@ -93,6 +92,14 @@ func handleCommand(args []string, conn net.Conn) error {
 		return handlLpop(args[1:], conn)
 	case "BLPOP":
 		return handlBlpop(args[1:], conn)
+
+	//other	
+	case "PING":
+		return handlePing(conn)
+	case "ECHO":
+		return handleEcho(args[1:], conn)
+	case "TYPE":	
+		return handleType(args[1:], conn)
 	default:
 		return errors.New("Bad command")
 	}

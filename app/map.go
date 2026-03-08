@@ -3,8 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -17,9 +17,7 @@ type item struct {
 
 var vals = make(map[string]item)
 
-
-
-func handleSet(args []string, conn net.Conn) error {
+func handleSet(args []string, wr io.Writer) error {
 	if len(args) < 2 {
 		return errors.New("Set requires argument")
 	}
@@ -33,20 +31,20 @@ func handleSet(args []string, conn net.Conn) error {
 		}
 		vals[args[0]] = item{args[1], time.Now().UnixMilli() + int64(expiry)}
 	}
-	fmt.Fprintf(conn, "+OK\r\n")
+	fmt.Fprintf(wr, "+OK\r\n")
 	return nil
 }
 
-func handleGet(args []string, conn net.Conn) error {
+func handleGet(args []string, wr io.Writer) error {
 	if len(args) < 1 {
 		return errors.New("Get requieres argument")
 	}
 	item, ok := vals[args[0]]
 	if !ok || item.expiry < time.Now().UnixMilli() {
 		delete(vals, args[0])
-		fmt.Fprintf(conn, "$-1\r\n")
+		fmt.Fprintf(wr, "$-1\r\n")
 	} else {
-		fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(item.val), item.val)
+		fmt.Fprintf(wr, "$%d\r\n%s\r\n", len(item.val), item.val)
 	}
 
 	return nil
@@ -68,4 +66,16 @@ func parseExpiryTime(unit string, amtStr string) (int64, error) {
 		return 0, err
 	}
 	return amt * multiplier, nil
+}
+
+func handleType(args []string, wr io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("TYPE <name>")
+	}
+	_, ok := vals[args[0]]
+	if ok {
+		return marshalSimpleString("string", wr)
+	} else {
+		return marshalSimpleString("none", wr) 
+	}
 }

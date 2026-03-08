@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-func marshalArrayOfStrings(arr []string, wr io.Writer) error {
+func marshalArrayOfStrings(arr []string, wr io.Writer) (err error) {
 	if _, err := fmt.Fprintf(wr, "*%d\r\n", len(arr)); err != nil {
 		return err
 	}
