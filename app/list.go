@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"time"
@@ -94,20 +95,21 @@ func handlBlpop(args []string, conn net.Conn) error {
 	}
 
 	name := args[0]
-	timeout, err := strconv.ParseFloat(args[1], 32)
+	timeout, err := strconv.ParseFloat(args[1], 64)
 	if err != nil {
 		return err
 	}
-
 	var block chan any
 	for {
 		if len(lists[name]) == 0 {
 			block = make(chan any, 1)
 			clientWaiting[name] = append(clientWaiting[name], block)
+			timer := time.NewTimer(time.Duration(timeout * float64(time.Second)))
+			defer timer.Stop()
 			select {
 			case <-block:
 				continue
-			case <-time.After(time.Duration(timeout) * time.Second):
+			case <-timer.C:
 				block <- "Closed"
 				return marshalNilArray(conn)
 			}
