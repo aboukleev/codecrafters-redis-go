@@ -1,22 +1,25 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 )
 
 func handlePing(wr io.Writer) error {
-	_, err := fmt.Fprintf(wr, "+PONG\r\n")
-	return err
+	return marshalSimpleString("PONG", wr)
 }
 
 func handleEcho(args []string, wr io.Writer) error {
-	if len(args) < 1 {
-		return errors.New("Echo requieres argument")
+	if err := validateNumOfArgs(args, "ECHO", "arg1"); err != nil {
+		return err
 	}
-	fmt.Fprintf(wr, "$%d\r\n%s\r\n", len(args[0]), args[0])
-	return nil
+	return marshalBulkString(args[0], wr)
 }
 
-
+func validateNumOfArgs(args []string, command string, requiredArgNames ...string) error {
+	if len(args) < len(requiredArgNames) {
+		return fmt.Errorf("%s requires args: %v", command, requiredArgNames)
+	} else {
+		return nil
+	}
+}

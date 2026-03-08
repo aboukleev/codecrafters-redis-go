@@ -79,3 +79,4 @@ func handleType(args []string, wr io.Writer) error {
 		return marshalSimpleString("none", wr) 
 	}
 }
+
