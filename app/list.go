@@ -8,6 +8,8 @@ import (
 
 var lists = make(map[string][]string)
 
+var clientWaiting = make(map[string][]chan any)
+
 func handleRpush(args []string, conn net.Conn) error {
 	if len(args) < 2 {
 		return errors.New("RPUSH requires at least 2 arguments: list, element1, element2, ...")
@@ -20,6 +22,7 @@ func handleRpush(args []string, conn net.Conn) error {
 	}
 	list = append(list, value...)
 	lists[name] = list
+	wakeWaitingChannels(name, len(value))
 	return marshalInt(len(list), conn)
 }
 
@@ -36,7 +39,18 @@ func handleLpush(args []string, conn net.Conn) error {
 	list := lists[name]
 	list = append(prepend, list...)
 	lists[name] = list
+	wakeWaitingChannels(name, len(value))
 	return marshalInt(len(list), conn)
+}
+
+func wakeWaitingChannels(name string, appended int) {
+	channels := clientWaiting[name]
+	var i int
+	for ; i < appended && i < len(channels); i++ {
+		channels[i] <- "List has elements"
+		<-channels[i] //waiting for processing
+	}
+	clientWaiting[name] = clientWaiting[name][i:]
 }
 
 func handlLlen(args []string, conn net.Conn) error {
@@ -55,8 +69,7 @@ func handlLpop(args []string, conn net.Conn) error {
 	if !ok || len(list) == 0 {
 		return marshalNilBulkString(conn)
 	}
-	
-	
+
 	if len(args) > 1 {
 		end, err := strconv.Atoi(args[1])
 		if err != nil {
@@ -71,6 +84,30 @@ func handlLpop(args []string, conn net.Conn) error {
 		return marshalBulkString(list[0], conn)
 	}
 
+}
+
+func handlBlpop(args []string, conn net.Conn) error {
+	if len(args) < 2 {
+		return errors.New("BLPOP <list_name> <timeout>")
+	}
+	name := args[0]
+	var block chan any
+	for {
+		if len(lists[name]) == 0 {
+			block = make(chan any)
+			clientWaiting[name] = append(clientWaiting[name], block)
+			<-block
+		} else {
+			break
+		}
+	}
+	list := lists[name]
+	lists[name] = list[1:]
+	resp := []string{name, list[0]}
+	if block != nil {
+		block <- "Processed"
+	}
+	return marshalArrayOfStrings(resp, conn)
 }
 
 func handlLrange(args []string, conn net.Conn) error {
@@ -110,4 +147,3 @@ func handlLrange(args []string, conn net.Conn) error {
 
 	return marshalArrayOfStrings(list[start:end+1], conn)
 }
-

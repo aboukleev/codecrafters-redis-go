@@ -11,7 +11,7 @@ import (
 
 func main() {
 	// l, err := net.Listen("tcp", "127.0.0.1:50000")
-	l, err := net.Listen("tcp", "127.0.0.1:6379")
+	l, err := net.Listen("tcp", "0.0.0.0:6379")
 	if err != nil {
 		println("Failed to start connection ", err)
 		os.Exit(1)
@@ -91,6 +91,8 @@ func handleCommand(args []string, conn net.Conn) error {
 		return handlLlen(args[1:], conn)
 	case "LPOP":
 		return handlLpop(args[1:], conn)
+	case "BLPOP":
+		return handlBlpop(args[1:], conn)
 	default:
 		return errors.New("Bad command")
 	}
