@@ -1,8 +1,7 @@
 package main
 
 import (
-	"errors"
-	"net"
+	"io"
 	"strconv"
 	"time"
 )
@@ -11,10 +10,11 @@ var lists = make(map[string][]string)
 
 var clientWaiting = make(map[string][]chan any)
 
-func handleRpush(args []string, conn net.Conn) error {
-	if len(args) < 2 {
-		return errors.New("RPUSH requires at least 2 arguments: list, element1, element2, ...")
+func handleRpush(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "RPUSH", "list_name", "element1..."); err != nil {
+		return err
 	}
+
 	name := args[0]
 	value := args[1:]
 	list, ok := lists[name]
@@ -24,13 +24,14 @@ func handleRpush(args []string, conn net.Conn) error {
 	list = append(list, value...)
 	lists[name] = list
 	go wakeWaitingChannels(name, len(value))
-	return marshalInt(len(list), conn)
+	return marshalInt(len(list), wr)
 }
 
-func handleLpush(args []string, conn net.Conn) error {
-	if len(args) < 2 {
-		return errors.New("LPUSH requires at least 2 arguments: list, element1, element2, ...")
+func handleLpush(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "LPUSH", "list_name", "element1..."); err != nil {
+		return err
 	}
+
 	name := args[0]
 	value := args[1:]
 	prepend := make([]string, len(value))
@@ -41,7 +42,8 @@ func handleLpush(args []string, conn net.Conn) error {
 	list = append(prepend, list...)
 	lists[name] = list
 	go wakeWaitingChannels(name, len(value))
-	return marshalInt(len(list), conn)
+
+	return marshalInt(len(list), wr)
 }
 
 func wakeWaitingChannels(name string, appended int) {
@@ -55,21 +57,21 @@ func wakeWaitingChannels(name string, appended int) {
 	clientWaiting[name] = clientWaiting[name][i:]
 }
 
-func handlLlen(args []string, conn net.Conn) error {
-	if len(args) != 1 {
-		return errors.New("LLEN <list_name>")
+func handlLlen(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "LLEN", "list_name"); err != nil {
+		return err
 	}
-	return marshalInt(len(lists[args[0]]), conn)
+	return marshalInt(len(lists[args[0]]), wr)
 }
 
-func handlLpop(args []string, conn net.Conn) error {
-	if len(args) == 0 {
-		return errors.New("LPOP <list_name> (number of elements to pop)")
+func handlLpop(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "LPOP", "list_name"); err != nil {
+		return err
 	}
 
 	list, ok := lists[args[0]]
 	if !ok || len(list) == 0 {
-		return marshalNilBulkString(conn)
+		return marshalNilBulkString(wr)
 	}
 
 	if len(args) > 1 {
@@ -80,17 +82,18 @@ func handlLpop(args []string, conn net.Conn) error {
 		end = min(len(list), end)
 		end = max(0, end)
 		lists[args[0]] = list[end:]
-		return marshalArrayOfStrings(list[0:end], conn)
+		return marshalArrayOfStrings(list[0:end], wr)
 	} else {
 		lists[args[0]] = list[1:]
-		return marshalBulkString(list[0], conn)
+		return marshalBulkString(list[0], wr)
 	}
 
 }
 
-func handlBlpop(args []string, conn net.Conn) error {
-	if len(args) < 2 {
-		return errors.New("BLPOP <list_name> <timeout>")
+func handlBlpop(args []string, wr io.Writer) error {
+
+	if err := validateNumOfArgs(args, "BLPOP", "list_name", "timeout_secs"); err != nil {
+		return err
 	}
 
 	name := args[0]
@@ -113,7 +116,7 @@ func handlBlpop(args []string, conn net.Conn) error {
 				continue
 			case <-timer.C:
 				block <- "Closed"
-				return marshalNilArray(conn)
+				return marshalNilArray(wr)
 			}
 		} else {
 			break
@@ -126,12 +129,12 @@ func handlBlpop(args []string, conn net.Conn) error {
 	if block != nil {
 		block <- "Processed"
 	}
-	return marshalArrayOfStrings(resp, conn)
+	return marshalArrayOfStrings(resp, wr)
 }
 
-func handlLrange(args []string, conn net.Conn) error {
-	if len(args) != 3 {
-		return errors.New("LRANGE requires 3 arguments: list, start, stop")
+func handlLrange(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "LRANGE", "list_name", "start<0-based>", "stop<inclusive>"); err != nil {
+		return err
 	}
 
 	start, err := strconv.Atoi(args[1])
@@ -164,5 +167,5 @@ func handlLrange(args []string, conn net.Conn) error {
 		end = len(list) - 1
 	}
 
-	return marshalArrayOfStrings(list[start:end+1], conn)
+	return marshalArrayOfStrings(list[start:end+1], wr)
 }

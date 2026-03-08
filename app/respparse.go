@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
+	"strings"
 )
 
 func parseRequest(r *bufio.Reader) ([]string, error) {
@@ -92,4 +94,30 @@ func parseBulkString(r *bufio.Reader) (string, error) {
 		return "", errors.New("Incorrect delimiter")
 	}
 	return string(buf[:len(buf)-2]), nil
+}
+
+func validateNumOfArgs(args []string, command string, requiredArgNames ...string) error {
+	if len(args) < len(requiredArgNames) {
+		return fmt.Errorf("%s requires args: %v", command, requiredArgNames)
+	} else {
+		return nil
+	}
+}
+
+func parseExpiryTime(unit string, amtStr string) (int64, error) {
+	var multiplier int64
+	switch strings.ToUpper(unit) {
+	case "EX":
+		multiplier = 1000
+	case "PX":
+		multiplier = 1
+	default:
+		return 0, errors.New("Unsupported time unit")
+	}
+
+	amt, err := strconv.ParseInt(amtStr, 0, 0)
+	if err != nil {
+		return 0, err
+	}
+	return amt * multiplier, nil
 }
