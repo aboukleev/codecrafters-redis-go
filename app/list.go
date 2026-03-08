@@ -98,6 +98,9 @@ func handlBlpop(args []string, conn net.Conn) error {
 	if err != nil {
 		return err
 	}
+	if timeout == 0 {
+		timeout = 1000000
+	}
 	var block chan any
 	for {
 		if len(lists[name]) == 0 {
