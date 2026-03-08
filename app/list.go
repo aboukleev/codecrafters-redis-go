@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"time"
 )
 
 var lists = make(map[string][]string)
@@ -22,7 +23,7 @@ func handleRpush(args []string, conn net.Conn) error {
 	}
 	list = append(list, value...)
 	lists[name] = list
-	wakeWaitingChannels(name, len(value))
+	go wakeWaitingChannels(name, len(value))
 	return marshalInt(len(list), conn)
 }
 
@@ -39,7 +40,7 @@ func handleLpush(args []string, conn net.Conn) error {
 	list := lists[name]
 	list = append(prepend, list...)
 	lists[name] = list
-	wakeWaitingChannels(name, len(value))
+	go wakeWaitingChannels(name, len(value))
 	return marshalInt(len(list), conn)
 }
 
@@ -48,7 +49,8 @@ func wakeWaitingChannels(name string, appended int) {
 	var i int
 	for ; i < appended && i < len(channels); i++ {
 		channels[i] <- "List has elements"
-		<-channels[i] //waiting for processing
+		<-channels[i]
+
 	}
 	clientWaiting[name] = clientWaiting[name][i:]
 }
@@ -90,17 +92,30 @@ func handlBlpop(args []string, conn net.Conn) error {
 	if len(args) < 2 {
 		return errors.New("BLPOP <list_name> <timeout>")
 	}
+
 	name := args[0]
+	timeout, err := strconv.ParseFloat(args[1], 32)
+	if err != nil {
+		return err
+	}
+
 	var block chan any
 	for {
 		if len(lists[name]) == 0 {
-			block = make(chan any)
+			block = make(chan any, 1)
 			clientWaiting[name] = append(clientWaiting[name], block)
-			<-block
+			select {
+			case <-block:
+				continue
+			case <-time.After(time.Duration(timeout) * time.Second):
+				block <- "Closed"
+				return marshalNilArray(conn)
+			}
 		} else {
 			break
 		}
 	}
+
 	list := lists[name]
 	lists[name] = list[1:]
 	resp := []string{name, list[0]}
