@@ -2,45 +2,52 @@ package main
 
 import (
 	"fmt"
-	"net"
+	"io"
 )
 
-func marshalArrayOfStrings(arr []string, conn net.Conn) error {
-	if _, err := fmt.Fprintf(conn, "*%d\r\n", len(arr)); err != nil {
+func marshalArrayOfStrings(arr []string, wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "*%d\r\n", len(arr)); err != nil {
 		return err
 	}
 	for i := range arr {
-		if err := marshalBulkString(arr[i], conn); err != nil {
+		if err := marshalBulkString(arr[i], wr); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func marshalNilArray(conn net.Conn) error {
-	if _, err := fmt.Fprintf(conn, "*-1\r\n"); err != nil {
+func marshalNilArray(wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "*-1\r\n"); err != nil {
 		return err
 	}
 	return nil
 }
 
-func marshalInt(i int, conn net.Conn) error {
-	_, err := fmt.Fprintf(conn, ":%d\r\n", i)
+func marshalInt(i int, wr io.Writer) error {
+	_, err := fmt.Fprintf(wr, ":%d\r\n", i)
 	return err
 }
 
-func marshalNilBulkString(conn net.Conn) error {
-	if _, err := fmt.Fprintf(conn, "$-1\r\n"); err != nil {
+func marshalNilBulkString(wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "$-1\r\n"); err != nil {
 		return err
 	}
 	return nil
 }
 
-func marshalBulkString(str string, conn net.Conn) error {
-	if _, err := fmt.Fprintf(conn, "$%d\r\n", len(str)); err != nil {
+func marshalBulkString(str string, wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "$%d\r\n", len(str)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(conn, "%v\r\n", str); err != nil {
+	if _, err := fmt.Fprintf(wr, "%v\r\n", str); err != nil {
+		return err
+	}
+	return nil
+}
+
+func marshalSimpleString(str string, wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "+%s\r\n", str); err != nil {
 		return err
 	}
 	return nil
