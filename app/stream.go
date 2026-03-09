@@ -13,18 +13,10 @@ import (
 
 var streamIdLock sync.Mutex
 
-type storedStreamItem map[string]string
-
-func (v storedStreamItem) store(key string) {
-	i, ok := getFromStorage(key, "stream")
-	if !ok {
-		stream := make([]map[string]string, 0)
-		vals[key] = item{stream, math.MaxInt64, "stream"}
-	}
-	stri, ok := i.([]map[string]string)
-	if ok {
-		vals[key] = item{append(stri, v), math.MaxInt64, "stream"}
-	}
+type storedStreamItem struct {
+	timestamp int64
+	seq       int
+	vals      []string
 }
 
 func handleXadd(args []string, wr io.Writer) error {
@@ -33,68 +25,77 @@ func handleXadd(args []string, wr io.Writer) error {
 	}
 	key := args[0]
 
-	id, err := generateId(key, args[1])
+	timestamp, seq, err := generateId(key, args[1])
 	if err != nil {
 		return err
 	}
 
-	streamElVal := make(map[string]string)
-	streamElVal["id"] = id
-	for i := 2; i < len(args)-1; i += 2 {
-		streamElVal[args[i]] = args[i+1]
-	}
-
-	storedStreamItem(streamElVal).store(key)
-	return marshalBulkString(streamElVal["id"], wr)
+	store(key, storedStreamItem{timestamp, seq, args[2:]})
+	return marshalBulkString(fmt.Sprintf("%d-%d", timestamp, seq), wr)
 }
 
-func generateId(key string, id string) (string, error) {
+func store(key string, v storedStreamItem) {
+	i, ok := getFromStorage(key, "stream")
+	if !ok {
+		stream := make([]storedStreamItem, 1)
+		stream[0] = v
+		vals[key] = item{stream, math.MaxInt64, "stream"}
+	} else {
+		stri, ok := i.([]storedStreamItem)
+		if ok {
+			vals[key] = item{append(stri, v), math.MaxInt64, "stream"}
+		}
+	}
+}
+
+func generateId(key string, id string) (int64, int, error) {
 	streamIdLock.Lock()
 	defer streamIdLock.Unlock()
 
-	lastIdP1 := int64(-1)
-	lastIdP2 := -1
+	lastTimestamp := int64(-1)
+	lastSeq := -1
 	var err error
 	el, ok := getFromStorage(key, "stream")
 	if ok {
-		l, ok := el.([]map[string]string)
+		l, ok := el.([]storedStreamItem)
 		if !ok {
-			return "", errors.New("Element of bad type in stream")
+			return 0, 0, errors.New("Element of bad type in stream")
 		}
 		if len(l) > 0 {
 			lastEl := l[len(l)-1]
-			lastIdP1, lastIdP2, err = parseId(lastEl["id"])
+			lastTimestamp = lastEl.timestamp
+			lastSeq = lastEl.seq
 			if err != nil {
-				return "", err
+				return 0, 0, err
 			}
 		}
 	}
 
-	idP1, idP2, err := parseId(id)
+	timestamp, seq, err := parseId(id)
 	if err != nil {
-		return "", err
+		return 0, 0, err
 	}
-	if idP1 == 0 && idP2 == 0 {
-		return "", errors.New("The ID specified in XADD must be greater than 0-0")
+	if timestamp == 0 && seq == 0 {
+		return 0, 0, errors.New("The ID specified in XADD must be greater than 0-0")
 	}
-	if idP1 == -1 {
-		idP1 = time.Now().UnixMilli()
+	if timestamp == -1 {
+		timestamp = time.Now().UnixMilli()
 	}
-	if idP2 == -1 {
-		if idP1 == lastIdP1 {
-			idP2 = lastIdP2 + 1
-		} else if idP1 == 0 {
-			idP2 = 1
+	if seq == -1 {
+		if timestamp == lastTimestamp {
+			seq = lastSeq + 1
+		} else if timestamp == 0 {
+			seq = 1
 		} else {
-			idP2 = 0
+			seq = 0
 		}
 	}
 
-	if idP1 < lastIdP1 || (idP1 == lastIdP1 && idP2 <= lastIdP2) {
-		return "", errors.New("The ID specified in XADD is equal or smaller than the target stream top item")
+	if timestamp < lastTimestamp || (timestamp == lastTimestamp && seq <= lastSeq) {
+		return 0, 0, errors.New("The ID specified in XADD is equal or smaller than the target stream top item")
 	}
 
-	return fmt.Sprintf("%d-%d", idP1, idP2), nil
+	return timestamp, seq, nil
 }
 
 func parseId(id string) (int64, int, error) {
