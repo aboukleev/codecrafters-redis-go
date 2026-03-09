@@ -199,7 +199,7 @@ func parseSearchIdParam(idParam string) (int64, int, error) {
 	if parts[0] == "-" {
 		return 0, 0, nil
 	}
-	if parts[0] == "+" {
+	if parts[1] == "+" {
 		return math.MaxInt64, math.MaxInt, nil
 	}
 
