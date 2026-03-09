@@ -52,18 +52,22 @@ func generateId(key string, id string) (string, error) {
 	streamIdLock.Lock()
 	defer streamIdLock.Unlock()
 
-	var lastIdP1 int64
-	var lastIdP2 int
+	lastIdP1 := int64(-1)
+	lastIdP2 := -1
 	var err error
 	el, ok := getFromStorage(key, "stream")
 	if ok {
-		lastIdP1, lastIdP2, err = parseId(el.(map[string]string)["id"])
-		if err != nil {
-			return "", errors.New("Corrupted id in last record of stream with key " + key)
-		}  
-	} else {
-		lastIdP1 = -1
-		lastIdP2 = -1
+		l, ok := el.([]map[string]string)
+		if !ok {
+			return "", errors.New("Element of bad type in stream")
+		}
+		if len(l) > 0 {
+			lastEl := l[len(l)-1]
+			lastIdP1, lastIdP2, err = parseId(lastEl["id"])
+			if err != nil {
+				return "", err
+			}
+		}
 	}
 
 	idP1, idP2, err := parseId(id)
@@ -80,13 +84,12 @@ func generateId(key string, id string) (string, error) {
 			idP2 = 1
 		} else {
 			idP2 = 0
-		}	
+		}
 	}
 
 	if idP1 < lastIdP1 || (idP1 == lastIdP1 && idP2 <= lastIdP2) {
 		return "", errors.New("The ID specified in XADD is equal or smaller than the target")
 	}
-
 
 	return fmt.Sprintf("%d-%d", idP1, idP2), nil
 }
@@ -96,17 +99,17 @@ func parseId(id string) (int64, int, error) {
 		return -1, -1, nil
 	}
 
-	parts := strings.Split(id, "*")
+	parts := strings.Split(id, "-")
 	if len(parts) != 2 {
 		return -1, -1, errors.New("Bad id pattern")
 	}
 
-	p1, err := strconv.ParseInt(parts[0], 0, 6)
+	p1, err := strconv.ParseInt(parts[0], 0, 64)
 	if err != nil {
 		return -1, -1, err
 	}
 
-	if parts[2] == "*" {
+	if parts[1] == "*" {
 		return p1, -1, nil
 	} else {
 		p2, err := strconv.Atoi(parts[1])
