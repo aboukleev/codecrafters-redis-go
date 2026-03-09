@@ -6,7 +6,7 @@ import (
 )
 
 func marshalArrayOfStrings(arr []string, wr io.Writer) (err error) {
-	if _, err := fmt.Fprintf(wr, "*%d\r\n", len(arr)); err != nil {
+	if err := marshalArray(len(arr), wr); err != nil {
 		return err
 	}
 	for i := range arr {
@@ -17,8 +17,22 @@ func marshalArrayOfStrings(arr []string, wr io.Writer) (err error) {
 	return nil
 }
 
+func marshalArray(size int, wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "*%d\r\n", size); err != nil {
+		return err
+	}
+	return nil
+}
+
 func marshalNilArray(wr io.Writer) error {
 	if _, err := fmt.Fprintf(wr, "*-1\r\n"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func marshalEmptyArray(wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "*0\r\n"); err != nil {
 		return err
 	}
 	return nil

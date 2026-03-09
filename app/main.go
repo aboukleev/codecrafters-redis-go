@@ -89,6 +89,8 @@ func handleCommand(args []string, conn net.Conn) error {
 	//stream
 	case "XADD":
 		return handleXadd(args[1:], conn)	
+	case "XRANGE":
+		return handleXrange(args[1:], conn)	
 
 	//list
 	case "RPUSH":

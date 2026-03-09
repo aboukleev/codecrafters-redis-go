@@ -30,8 +30,9 @@ func handleXadd(args []string, wr io.Writer) error {
 		return err
 	}
 
-	store(key, storedStreamItem{timestamp, seq, args[2:]})
-	return marshalBulkString(fmt.Sprintf("%d-%d", timestamp, seq), wr)
+	item := storedStreamItem{timestamp, seq, args[2:]}
+	store(key, item)
+	return marshalBulkString(idToStr(item), wr)
 }
 
 func store(key string, v storedStreamItem) {
@@ -71,7 +72,7 @@ func generateId(key string, id string) (int64, int, error) {
 		}
 	}
 
-	timestamp, seq, err := parseId(id)
+	timestamp, seq, err := parseIdParam(id)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -98,7 +99,7 @@ func generateId(key string, id string) (int64, int, error) {
 	return timestamp, seq, nil
 }
 
-func parseId(id string) (int64, int, error) {
+func parseIdParam(id string) (int64, int, error) {
 	if id == "*" {
 		return -1, -1, nil
 	}
@@ -124,4 +125,115 @@ func parseId(id string) (int64, int, error) {
 		}
 	}
 
+}
+
+func handleXrange(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "XRANGE", "key", "start", "end"); err != nil {
+		return err
+	}
+
+	key := args[0]
+
+	startTimestamp, startSeq, err := parseSearchIdParam(args[1])
+	if err != nil {
+		return err
+	}
+	if startSeq == -1 {
+		startSeq = 0
+	}
+
+	endTimestamp, endSeq, err := parseSearchIdParam(args[2])
+	if err != nil {
+		return err
+	}
+	if endSeq == -1 {
+		endSeq = math.MaxInt32
+	}
+
+	s, ok := getFromStorage(key, "stream")
+	if !ok {
+		return marshalNilArray(wr)
+	}
+	items, ok := s.([]storedStreamItem)
+	if !ok {
+		return errors.New("Bad type in stream key")
+	}
+	if len(items) == 0 {
+		return marshalEmptyArray(wr)
+	}
+
+	start := 0
+
+	for i := range items {
+		ts := items[i].timestamp
+		seq := items[i].seq
+		if ts < startTimestamp {
+			continue
+		}
+		if ts == startTimestamp && seq < startSeq {
+			continue
+		}
+		start = i
+		break
+	}
+
+	end := start
+
+	for ; end < len(items); end++ {
+		ts := items[end].timestamp
+		seq := items[end].seq
+		if ts < endTimestamp {
+			continue
+		}
+		if ts == endTimestamp && seq < endSeq {
+			continue
+		}
+		break
+	}
+
+	return marshalArrayOfStreamItems(items[start:min(end+1,len(items))], wr)
+}
+
+func parseSearchIdParam(idParam string) (int64, int, error) {
+	parts := strings.Split(idParam, "-")
+
+	timestamp, err := strconv.ParseInt(parts[0], 0, 64)
+	if err != nil {
+		return -1, -1, err
+	}
+
+	seq := -1
+	if len(parts) > 1 {
+		seq, err = strconv.Atoi(parts[1])
+		if err != nil {
+			return -1, -1, err
+		}
+	}
+
+	return timestamp, seq, nil
+}
+
+func marshalArrayOfStreamItems(items []storedStreamItem, wr io.Writer) error {
+	if err := marshalArray(len(items), wr); err != nil {
+		return err
+	}
+	for i := range items {
+		err := marshalArray(2, wr)
+		if err != nil {
+			return err
+		}
+		err = marshalBulkString(idToStr(items[i]), wr)
+		if err != nil {
+			return err
+		}
+		err = marshalArrayOfStrings(items[i].vals, wr)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func idToStr(item storedStreamItem) string {
+	return fmt.Sprintf("%d-%d", item.timestamp, item.seq)
 }
