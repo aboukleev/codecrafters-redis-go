@@ -53,7 +53,7 @@ func handleConnection(conn net.Conn) error {
 		args, err := parseRequest(reader)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Bad args: %v\n", err)
-			_, err := fmt.Fprintf(conn, "-ERR %v\r\n", err)
+			err := marshalError(err, conn)
 			if err != nil {
 				break
 			}
@@ -65,7 +65,7 @@ func handleConnection(conn net.Conn) error {
 		err = handleCommand(args, conn)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
-			_, err := fmt.Fprintf(conn, "-ERR %v\r\n", err)
+			err := marshalError(err, conn)
 			if err != nil {
 				break
 			}

@@ -52,3 +52,10 @@ func marshalSimpleString(str string, wr io.Writer) error {
 	}
 	return nil
 }
+
+func marshalError(err error, wr io.Writer) error {
+	if _, err := fmt.Fprintf(wr, "-ERR %v\r\n", err); err != nil {
+		return err
+	}
+	return nil
+}
