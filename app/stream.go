@@ -74,6 +74,9 @@ func generateId(key string, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if idP1 == 0 && idP2 == 0 {
+		return "", errors.New("The ID specified in XADD must be greater than 0-0")
+	}
 	if idP1 == -1 {
 		idP1 = time.Now().UnixMilli()
 	}
