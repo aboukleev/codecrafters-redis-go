@@ -191,11 +191,17 @@ func handleXrange(args []string, wr io.Writer) error {
 		break
 	}
 
-	return marshalArrayOfStreamItems(items[start:min(end+1,len(items))], wr)
+	return marshalArrayOfStreamItems(items[start:min(end+1, len(items))], wr)
 }
 
 func parseSearchIdParam(idParam string) (int64, int, error) {
 	parts := strings.Split(idParam, "-")
+	if parts[0] == "-" {
+		return 0, 0, nil
+	}
+	if parts[0] == "+" {
+		return math.MaxInt64, math.MaxInt, nil
+	}
 
 	timestamp, err := strconv.ParseInt(parts[0], 0, 64)
 	if err != nil {
