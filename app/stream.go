@@ -88,7 +88,7 @@ func generateId(key string, id string) (string, error) {
 	}
 
 	if idP1 < lastIdP1 || (idP1 == lastIdP1 && idP2 <= lastIdP2) {
-		return "", errors.New("The ID specified in XADD is equal or smaller than the target")
+		return "", errors.New("The ID specified in XADD is equal or smaller than the target stream top item")
 	}
 
 	return fmt.Sprintf("%d-%d", idP1, idP2), nil
