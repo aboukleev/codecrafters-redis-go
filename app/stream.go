@@ -127,27 +127,29 @@ func parseIdParam(id string) (int64, int, error) {
 
 }
 
-func handleXrange(args []string, wr io.Writer) error {
+func handleXrange(args []string, wr io.Writer) (err error) {
 	if err := validateNumOfArgs(args, "XRANGE", "key", "start", "end"); err != nil {
 		return err
 	}
 
 	key := args[0]
 
-	startTimestamp, startSeq, err := parseSearchIdParam(args[1])
-	if err != nil {
-		return err
-	}
-	if startSeq == -1 {
-		startSeq = 0
+	startTimestamp, startSeq := int64(0), 0
+
+	if args[1] != "-" {
+		startTimestamp, startSeq, err = parseSearchIdParam(args[1])
+		if err != nil {
+			return err
+		}
 	}
 
-	endTimestamp, endSeq, err := parseSearchIdParam(args[2])
-	if err != nil {
-		return err
-	}
-	if endSeq == -1 {
-		endSeq = math.MaxInt32
+	endTimestamp, endSeq := int64(math.MaxInt64), math.MaxInt
+
+	if args[2] != "+" {
+		endTimestamp, endSeq, err = parseSearchIdParam(args[2])
+		if err != nil {
+			return err
+		}
 	}
 
 	s, ok := getFromStorage(key, "stream")
@@ -196,12 +198,6 @@ func handleXrange(args []string, wr io.Writer) error {
 
 func parseSearchIdParam(idParam string) (int64, int, error) {
 	parts := strings.Split(idParam, "-")
-	if parts[0] == "-" {
-		return 0, 0, nil
-	}
-	if parts[1] == "+" {
-		return math.MaxInt64, math.MaxInt, nil
-	}
 
 	timestamp, err := strconv.ParseInt(parts[0], 0, 64)
 	if err != nil {
