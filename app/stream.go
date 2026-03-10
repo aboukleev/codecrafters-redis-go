@@ -201,14 +201,14 @@ func handleXread(args []string, wr io.Writer) error {
 		return err
 	}
 
-	keys := args[1 : (len(args) - 1)/2 + 1]
-	ids :=  args[(len(args) - 1)/2 + 1 :]
+	keys := args[1 : (len(args)-1)/2+1]
+	ids := args[(len(args)-1)/2+1:]
 	marshalArray(len(keys), wr)
 
 	for i := range keys {
 
 		key := keys[i]
-	
+
 		marshalArray(2, wr)
 		marshalBulkString(key, wr)
 
@@ -229,6 +229,8 @@ func handleXread(args []string, wr io.Writer) error {
 			marshalEmptyArray(wr)
 		}
 
+		start := 0
+
 		for j := range items {
 			ts := items[j].timestamp
 			seq := items[j].seq
@@ -238,12 +240,12 @@ func handleXread(args []string, wr io.Writer) error {
 			if ts == startTimestamp && seq <= startSeq {
 				continue
 			}
-			marshalArrayOfStreamItems(items[j:], wr)
+			start = j 
 			break
 		}
 
+		marshalArrayOfStreamItems(items[start:], wr)
 
-	    
 	}
 	return nil
 }
