@@ -197,7 +197,7 @@ func handleXrange(args []string, wr io.Writer) (err error) {
 }
 
 func handleXread(args []string, wr io.Writer) error {
-	if err := validateNumOfArgs(args, "XREAD", "STREAMS", "key1", "key2", "id1", "id2"); err != nil {
+	if err := validateNumOfArgs(args, "XREAD", "STREAMS", "key1", "id1"); err != nil {
 		return err
 	}
 
