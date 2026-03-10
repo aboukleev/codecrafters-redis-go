@@ -196,6 +196,49 @@ func handleXrange(args []string, wr io.Writer) (err error) {
 	return marshalArrayOfStreamItems(items[start:min(end+1, len(items))], wr)
 }
 
+func handleXread(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "XREAD", "STREAMS", "key1", "id1"); err != nil {
+		return err
+	}
+
+	key := args[1]
+	startTimestamp, startSeq, err := parseSearchIdParam(args[2])
+	if err != nil {
+		return err
+	}
+	s, ok := getFromStorage(key, "stream")
+	if !ok {
+		return marshalNilArray(wr)
+	}
+	items, ok := s.([]storedStreamItem)
+	if !ok {
+		return errors.New("Bad type in stream key")
+	}
+	if len(items) == 0 {
+		return marshalEmptyArray(wr)
+	}
+
+	start := 0
+
+	for i := range items {
+		ts := items[i].timestamp
+		seq := items[i].seq
+		if ts <= startTimestamp {
+			continue
+		}
+		if ts == startTimestamp && seq <= startSeq {
+			continue
+		}
+		start = i
+		break
+	}
+
+	marshalArray(1, wr)
+	marshalArray(2, wr)
+	marshalBulkString(key, wr)
+	return marshalArrayOfStreamItems(items[start:], wr)
+}
+
 func parseSearchIdParam(idParam string) (int64, int, error) {
 	parts := strings.Split(idParam, "-")
 
