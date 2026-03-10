@@ -203,14 +203,20 @@ func handleXread(args []string, wr io.Writer) error {
 
 	keys := args[1 : (len(args)-1)/2+1]
 	ids := args[(len(args)-1)/2+1:]
-	marshalArray(len(keys), wr)
+	if err := marshalArray(len(keys), wr); err != nil {
+		return err
+	}
 
 	for i := range keys {
 
 		key := keys[i]
 
-		marshalArray(2, wr)
-		marshalBulkString(key, wr)
+		if err := marshalArray(2, wr); err != nil {
+			return err
+		}
+		if err := marshalBulkString(key, wr); err != nil {
+			return err
+		}
 
 		id := ids[i]
 		startTimestamp, startSeq, err := parseSearchIdParam(id)
@@ -219,14 +225,18 @@ func handleXread(args []string, wr io.Writer) error {
 		}
 		s, ok := getFromStorage(key, "stream")
 		if !ok {
-			marshalNilArray(wr)
+			if marshalNilArray(wr); err != nil {
+				return err
+			}
 		}
 		items, ok := s.([]storedStreamItem)
 		if !ok {
 			return errors.New("Bad type in stream key")
 		}
 		if len(items) == 0 {
-			marshalEmptyArray(wr)
+			if marshalEmptyArray(wr); err != nil {
+				return err
+			}
 		}
 
 		start := 0
@@ -240,11 +250,13 @@ func handleXread(args []string, wr io.Writer) error {
 			if ts == startTimestamp && seq <= startSeq {
 				continue
 			}
-			start = j 
+			start = j
 			break
 		}
 
-		marshalArrayOfStreamItems(items[start:], wr)
+		if err := marshalArrayOfStreamItems(items[start:], wr); err != nil {
+			return err
+		}
 
 	}
 	return nil
