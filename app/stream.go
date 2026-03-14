@@ -303,11 +303,15 @@ func handleBlockingXread(args []string, wr io.Writer) error {
 }
 
 func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamItem, error) {
+	expiryTime := time.Now().Add(time.Duration(timeout * int(time.Millisecond)))
+	if timeout == 0 {
+		expiryTime = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
+	}
+	startTimestamp, startSeq, err := parseSearchIdParam(id)
+	if err != nil {
+		return nil, err
+	}
 	for {
-		expiryTime := time.Now().Add(time.Duration(timeout * int(time.Millisecond)))
-		if timeout == 0 {
-			expiryTime = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
-		}
 		s, ok := getFromStorageBlocking(key, "stream", expiryTime)
 		if !ok {
 			return nil, nil
@@ -316,7 +320,7 @@ func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamIt
 		if !ok {
 			return nil, errors.New("Bad type in stream key")
 		}
-		found, err := getItemsAfter(items, id)
+		found, err := getItemsAfter(items, startTimestamp, startSeq)
 		if err != nil {
 			return nil, err
 		}
@@ -333,11 +337,7 @@ func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamIt
 	return nil, nil
 }
 
-func getItemsAfter(items []storedStreamItem, id string) ([]storedStreamItem, error) {
-	startTimestamp, startSeq, err := parseSearchIdParam(id)
-	if err != nil {
-		return nil, err
-	}
+func getItemsAfter(items []storedStreamItem, startTimestamp int64, startSeq int) ([]storedStreamItem, error) {
 	start := len(items)
 
 	for j := range items {
@@ -356,6 +356,10 @@ func getItemsAfter(items []storedStreamItem, id string) ([]storedStreamItem, err
 }
 
 func parseSearchIdParam(idParam string) (int64, int, error) {
+	if idParam == "$" {
+		return time.Now().UnixMilli(), 0, nil
+	}
+
 	parts := strings.Split(idParam, "-")
 
 	timestamp, err := strconv.ParseInt(parts[0], 0, 64)
