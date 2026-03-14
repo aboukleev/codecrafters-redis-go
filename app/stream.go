@@ -280,6 +280,9 @@ func handleBlockingXread(args []string, wr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if timeout < 1 {
+		timeout = math.MaxInt
+	}
 	key := args[3]
 	id := args[4]
 	items, err := getItemsAfterBlocking(key, id, timeout)
