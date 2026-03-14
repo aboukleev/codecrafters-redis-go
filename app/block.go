@@ -6,9 +6,9 @@ import (
 )
 
 type block struct {
-	b chan string
+	b   chan string
 	key string
-}	
+}
 
 var waitedKeys = make(map[string][]block)
 
@@ -17,7 +17,7 @@ var waitedKeysLock sync.Mutex
 func blockOnKey(key string) block {
 	waitedKeysLock.Lock()
 	defer waitedKeysLock.Unlock()
-	b := block {make(chan string), key}
+	b := block{make(chan string), key}
 	wc, ok := waitedKeys[key]
 	if !ok {
 		waitedKeys[key] = []block{b}
@@ -34,16 +34,19 @@ func wakeupBlocked(key string) {
 	defer waitedKeysLock.Unlock()
 	bs, ok := waitedKeys[key]
 	if ok {
-		for _, b := range bs {
-			println("Unblock")
-			b.b <- "Unblock"
+		if len(bs) > 0 {
+			bs[0].b <- "Unblock"
+			bs = bs[1:]
 		}
-		delete(waitedKeys, key)
+		if len(bs) == 0 {
+			delete(waitedKeys, key)
+		} else {
+			waitedKeys[key] = bs
+		}
 	}
 }
 
-
-func (b block) wait( timeout time.Time) bool {
+func (b block) wait(timeout time.Time) bool {
 	timer := time.NewTimer(time.Until(timeout))
 	defer timer.Stop()
 	waked := false

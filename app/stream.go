@@ -57,7 +57,6 @@ func generateId(key string, id string) (int64, int, error) {
 
 	lastTimestamp := int64(-1)
 	lastSeq := -1
-	var err error
 	el, ok := getFromStorage(key, "stream")
 	if ok {
 		l, ok := el.([]storedStreamItem)
@@ -68,9 +67,6 @@ func generateId(key string, id string) (int64, int, error) {
 			lastEl := l[len(l)-1]
 			lastTimestamp = lastEl.timestamp
 			lastSeq = lastEl.seq
-			if err != nil {
-				return 0, 0, err
-			}
 		}
 	}
 
@@ -286,14 +282,15 @@ func handleBlockingXread(args []string, wr io.Writer) error {
 		s, ok := getFromStorage(key, "stream")
 		if !ok {
 			id = "0-0"
-		}
-		items, ok := s.([]storedStreamItem)
-		if !ok {
-			id = "0-0"
-		} else if len(items) > 0 {
-			id = idToStr(items[len(items)-1])
 		} else {
-			id = "0-0"
+			items, ok := s.([]storedStreamItem)
+			if !ok {
+				id = "0-0"
+			} else if len(items) > 0 {
+				id = idToStr(items[len(items)-1])
+			} else {
+				id = "0-0"
+			}
 		}
 	}
 	items, err := getItemsAfterBlocking(key, id, timeout)
