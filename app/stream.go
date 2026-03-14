@@ -40,12 +40,14 @@ func store(key string, v storedStreamItem) {
 	if !ok {
 		stream := make([]storedStreamItem, 1)
 		stream[0] = v
-		vals[key] = item{stream, math.MaxInt64, "stream"}
+		vals[key] = item{nil, stream, math.MaxInt64, "stream"}
+		wakeupBlocked(key)
 	} else {
 		stri, ok := i.([]storedStreamItem)
 		if ok {
-			vals[key] = item{append(stri, v), math.MaxInt64, "stream"}
+			vals[key] = item{nil, append(stri, v), math.MaxInt64, "stream"}
 		}
+		wakeupBlocked(key)
 	}
 }
 
@@ -197,69 +199,157 @@ func handleXrange(args []string, wr io.Writer) (err error) {
 }
 
 func handleXread(args []string, wr io.Writer) error {
-	if err := validateNumOfArgs(args, "XREAD", "STREAMS", "key1", "id1"); err != nil {
-		return err
+	if len(args) == 0 {
+		return errors.New("XREAD requires at least 3 params")
 	}
+	isBlocking := (strings.ToUpper(args[0]) == "BLOCK")
 
-	keys := args[1 : (len(args)-1)/2+1]
-	ids := args[(len(args)-1)/2+1:]
-	if err := marshalArray(len(keys), wr); err != nil {
-		return err
-	}
-
-	for i := range keys {
-
-		key := keys[i]
-
-		if err := marshalArray(2, wr); err != nil {
+	if isBlocking {
+		return handleBlockingXread(args, wr)
+	} else {
+		if err := validateNumOfArgs(args, "XREAD", "STREAMS", "key1", "id1"); err != nil {
 			return err
 		}
-		if err := marshalBulkString(key, wr); err != nil {
+		keys := args[1 : (len(args)-1)/2+1]
+		ids := args[(len(args)-1)/2+1:]
+		if err := marshalArray(len(keys), wr); err != nil {
 			return err
 		}
 
-		id := ids[i]
-		startTimestamp, startSeq, err := parseSearchIdParam(id)
-		if err != nil {
-			return err
-		}
-		s, ok := getFromStorage(key, "stream")
-		if !ok {
-			if marshalNilArray(wr); err != nil {
+		for i := range keys {
+
+			key := keys[i]
+			id := ids[i]
+
+			if err := marshalArray(2, wr); err != nil {
 				return err
 			}
-		}
-		items, ok := s.([]storedStreamItem)
-		if !ok {
-			return errors.New("Bad type in stream key")
-		}
-		if len(items) == 0 {
-			if marshalEmptyArray(wr); err != nil {
+			if err := marshalBulkString(key, wr); err != nil {
 				return err
 			}
-		}
 
-		start := 0
-
-		for j := range items {
-			ts := items[j].timestamp
-			seq := items[j].seq
-			if ts <= startTimestamp {
-				continue
+			startTimestamp, startSeq, err := parseSearchIdParam(id)
+			if err != nil {
+				return err
 			}
-			if ts == startTimestamp && seq <= startSeq {
-				continue
+			s, ok := getFromStorage(key, "stream")
+			if !ok {
+				if err := marshalNilArray(wr); err != nil {
+					return err
+				}
 			}
-			start = j
-			break
-		}
+			items, ok := s.([]storedStreamItem)
+			if !ok {
+				return errors.New("Bad type in stream key")
+			}
+			if len(items) == 0 {
+				if err := marshalEmptyArray(wr); err != nil {
+					return err
+				}
+			}
 
-		if err := marshalArrayOfStreamItems(items[start:], wr); err != nil {
-			return err
+			start := len(items)
+
+			for j := range items {
+				ts := items[j].timestamp
+				seq := items[j].seq
+				if ts < startTimestamp {
+					continue
+				}
+				if ts == startTimestamp && seq <= startSeq {
+					continue
+				}
+				start = j
+				break
+			}
+
+			if err := marshalArrayOfStreamItems(items[start:], wr); err != nil {
+				return err
+			}
 		}
 
 	}
 	return nil
+}
+
+func handleBlockingXread(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "XREAD", "BLOCK", "msec", "STREAMS", "key1", "id1"); err != nil {
+		return err
+	}
+	timeout, err := strconv.Atoi(args[1])
+	if err != nil {
+		return err
+	}
+	key := args[3]
+	id := args[4]
+	items, err := getItemsAfterBlocking(key, id, timeout)
+	if err != nil {
+		return err
+	}
+	if items == nil {
+		return marshalNilArray(wr)
+	}
+	if err := marshalArray(1, wr); err != nil {
+		return err
+	}
+	if err := marshalArray(2, wr); err != nil {
+		return err
+	}
+	if err := marshalBulkString(key, wr); err != nil {
+		return err
+	}
+	return marshalArrayOfStreamItems(items, wr)
+
+}
+
+func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamItem, error) {
+	for {
+		expiryTime := time.Now().Add(time.Duration(timeout * int(time.Millisecond)))
+		s, ok := getFromStorageBlocking(key, "stream", expiryTime)
+		if !ok {
+			return nil, nil
+		}
+		items, ok := s.([]storedStreamItem)
+		if !ok {
+			return nil, errors.New("Bad type in stream key")
+		}
+		found, err := getItemsAfter(items, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(found) != 0 {
+			return found, nil
+		} else {
+			wakedUp := blockOnKey(key).wait(expiryTime)
+			if !wakedUp {
+				println("Timeout")
+				break
+			}
+		}
+	}
+	return nil, nil
+}
+
+func getItemsAfter(items []storedStreamItem, id string) ([]storedStreamItem, error) {
+	startTimestamp, startSeq, err := parseSearchIdParam(id)
+	if err != nil {
+		return nil, err
+	}
+	start := len(items)
+
+	for j := range items {
+		ts := items[j].timestamp
+		seq := items[j].seq
+		if ts < startTimestamp {
+			continue
+		}
+		if ts == startTimestamp && seq <= startSeq {
+			continue
+		}
+		start = j
+		break
+	}
+	return items[start:], nil
 }
 
 func parseSearchIdParam(idParam string) (int64, int, error) {
