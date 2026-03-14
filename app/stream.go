@@ -280,9 +280,6 @@ func handleBlockingXread(args []string, wr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if timeout < 1 {
-		timeout = math.MaxInt
-	}
 	key := args[3]
 	id := args[4]
 	items, err := getItemsAfterBlocking(key, id, timeout)
@@ -308,6 +305,9 @@ func handleBlockingXread(args []string, wr io.Writer) error {
 func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamItem, error) {
 	for {
 		expiryTime := time.Now().Add(time.Duration(timeout * int(time.Millisecond)))
+		if timeout == 0 {
+			expiryTime = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
+		}
 		s, ok := getFromStorageBlocking(key, "stream", expiryTime)
 		if !ok {
 			return nil, nil
