@@ -282,6 +282,20 @@ func handleBlockingXread(args []string, wr io.Writer) error {
 	}
 	key := args[3]
 	id := args[4]
+	if id == "$" {
+		s, ok := getFromStorage(key, "stream")
+		if !ok {
+			id = "0-0"
+		}
+		items, ok := s.([]storedStreamItem)
+		if !ok {
+			id = "0-0"
+		} else if len(items) > 0 {
+			id = idToStr(items[len(items)-1])
+		} else {
+			id = "0-0"
+		}
+	}
 	items, err := getItemsAfterBlocking(key, id, timeout)
 	if err != nil {
 		return err
@@ -366,10 +380,6 @@ func getItemsAfter(items []storedStreamItem, startTimestamp int64, startSeq int)
 }
 
 func parseSearchIdParam(idParam string) (int64, int, error) {
-	if idParam == "$" {
-		return time.Now().UnixMilli(), 0, nil
-	}
-
 	parts := strings.Split(idParam, "-")
 
 	timestamp, err := strconv.ParseInt(parts[0], 0, 64)
