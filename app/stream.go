@@ -312,9 +312,19 @@ func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamIt
 		return nil, err
 	}
 	for {
-		s, ok := getFromStorageBlocking(key, "stream", expiryTime)
+		s, ok := getFromStorage(key, "stream")
 		if !ok {
-			return nil, nil
+			wakedUp := blockOnKey(key).wait(expiryTime)
+			if !wakedUp {
+				println("Timeout")
+				break
+			}
+			println("Waked up")
+			s, ok = getFromStorage(key, "stream")
+			if !ok {
+				println("Not got key")
+				continue
+			}
 		}
 		items, ok := s.([]storedStreamItem)
 		if !ok {

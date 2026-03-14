@@ -24,6 +24,7 @@ func blockOnKey(key string) block {
 	} else {
 		waitedKeys[key] = append(wc, b)
 	}
+	println("Added to wait queue ", key)
 	return b
 }
 
