@@ -81,6 +81,21 @@ func handleConnection(conn net.Conn) error {
 func handleCommand(args []string, conn net.Conn, inTransaction bool) (bool, error) {
 	cmd := strings.ToUpper(args[0])
 
+	if inTransaction {
+		switch cmd {
+		case "MULTI":
+			//ignore
+		case "EXEC":
+			tr, err := handleExec(args[1:], conn, inTransaction)
+			if err != nil {
+				return inTransaction, err
+			}
+			return tr, nil
+		default:
+			return inTransaction, marshalSimpleString("QUEUED", conn)
+		}
+	}
+
 	switch cmd {
 	//single_value
 	case "SET":
