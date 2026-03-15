@@ -27,3 +27,11 @@ func handleExec(args []string, wr io.Writer, inTransaction bool) (bool, error) {
 		return false, marshalEmptyArray(wr)
 	}
 }
+
+func handleDiscard(args []string, wr io.Writer, inTransaction bool) (bool, error) {
+	if !inTransaction {
+		return false, errors.New("DISCARD without MULTI")
+	} else {
+		return false, marshalEmptyArray(wr)
+	}
+}

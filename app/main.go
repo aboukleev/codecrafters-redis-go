@@ -157,18 +157,14 @@ func handleCommand(args []string, conn net.Conn, inTransaction bool) (bool, erro
 		return inTransaction, handleEcho(args[1:], conn)
 	case "TYPE":
 		return inTransaction, handleType(args[1:], conn)
+
+	//transaction
 	case "MULTI":
-		tr, err := handleMulti(args[1:], conn, inTransaction)
-		if err != nil {
-			return inTransaction, nil
-		}
-		return tr, nil
+		return handleMulti(args[1:], conn, inTransaction)
 	case "EXEC":
-		tr, err := handleExec(args[1:], conn, inTransaction)
-		if err != nil {
-			return inTransaction, err
-		}
-		return tr, nil
+		return handleExec(args[1:], conn, inTransaction)
+	case "DISCARD":
+		return handleDiscard(args[1:], conn, inTransaction)
 	default:
 		return inTransaction, errors.New("Bad command")
 	}
