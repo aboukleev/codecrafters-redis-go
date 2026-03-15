@@ -12,7 +12,7 @@ func getListFromStorage(key string) ([]string, error) {
 	var list []string
 	v, ok := getFromStorage(key, "list")
 	if !ok {
-		list = make([]string, 0)
+		return make([]string, 0), nil
 	}
 	list, ok = v.([]string)
 	if !ok {
@@ -21,24 +21,23 @@ func getListFromStorage(key string) ([]string, error) {
 	return list, nil
 }
 
+func storeList(key string, list []string) {
+	vals[key] = item{list, math.MaxInt64, "list"}
+	wakeupBlocked(key)
+}
+
 func handleRpush(args []string, wr io.Writer) error {
 	if err := validateNumOfArgs(args, "RPUSH", "list_name", "element1..."); err != nil {
 		return err
 	}
 	key := args[0]
 	value := args[1:]
-	var list []string
-	v, ok := getFromStorage(key, "list")
-	if !ok {
-		list = make([]string, 0)
-	}
-	list, ok = v.([]string)
-	if !ok {
-		return errors.New("Not a list in key")
+	list, err := getListFromStorage(key)
+	if err != nil {
+		return err
 	}
 	list = append(list, value...)
-	vals[key] = item{list, math.MaxInt32, "list"}
-	go wakeupBlocked(key)
+	storeList(key, list)
 	return marshalInt(len(list), wr)
 }
 
@@ -46,17 +45,18 @@ func handleLpush(args []string, wr io.Writer) error {
 	if err := validateNumOfArgs(args, "LPUSH", "list_name", "element1..."); err != nil {
 		return err
 	}
-
 	key := args[0]
 	value := args[1:]
+	list, err := getListFromStorage(key)
+	if err != nil {
+		return err
+	}
 	prepend := make([]string, len(value))
 	for i := range value {
 		prepend[len(value)-i-1] = value[i]
 	}
-	list := lists[key]
 	list = append(prepend, list...)
-	lists[key] = list
-	go wakeupBlocked(key)
+	storeList(key, list)
 	return marshalInt(len(list), wr)
 }
 
@@ -64,16 +64,23 @@ func handlLlen(args []string, wr io.Writer) error {
 	if err := validateNumOfArgs(args, "LLEN", "list_name"); err != nil {
 		return err
 	}
-	return marshalInt(len(lists[args[0]]), wr)
+	list, err := getListFromStorage(args[0])
+	if err != nil {
+		return err
+	}
+	return marshalInt(len(list), wr)
 }
 
 func handlLpop(args []string, wr io.Writer) error {
 	if err := validateNumOfArgs(args, "LPOP", "list_name"); err != nil {
 		return err
 	}
-
-	list, ok := lists[args[0]]
-	if !ok || len(list) == 0 {
+	key := args[0]
+	list, err := getListFromStorage(key)
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
 		return marshalNilBulkString(wr)
 	}
 
@@ -84,10 +91,10 @@ func handlLpop(args []string, wr io.Writer) error {
 		}
 		end = min(len(list), end)
 		end = max(0, end)
-		lists[args[0]] = list[end:]
+		storeList(key, list[end:])
 		return marshalArrayOfStrings(list[0:end], wr)
 	} else {
-		lists[args[0]] = list[1:]
+		storeList(key, list)
 		return marshalBulkString(list[0], wr)
 	}
 
@@ -108,13 +115,23 @@ func handlBlpop(args []string, wr io.Writer) error {
 		timeout = 1000000
 	}
 	expiry := time.Now().Add(time.Duration(timeout * float64(time.Second)))
-	if len(lists[key]) == 0 && !blockOnKey(key).wait(expiry) {
-		return marshalNilArray(wr)
+	for {
+		list, err := getListFromStorage(key)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			if blockOnKey(key).wait(expiry) {
+				continue
+			} else {
+				return marshalNilArray(wr)
+			}
+		}
+		storeList(key, list[1:])
+		return marshalArrayOfStrings([]string{key, list[0]}, wr)
 	}
-	list := lists[key]
-	lists[key] = list[1:]
-	resp := []string{key, list[0]}
-	return marshalArrayOfStrings(resp, wr)
+	
+	
 }
 
 func handlLrange(args []string, wr io.Writer) error {
@@ -131,12 +148,11 @@ func handlLrange(args []string, wr io.Writer) error {
 		return err
 	}
 
-	name := args[0]
-	list, ok := lists[name]
-	if !ok {
-		list = []string{}
+	key := args[0]
+	list, err := getListFromStorage(key)
+	if err != nil {
+		return err
 	}
-
 	if start < 0 {
 		start = max(0, len(list)+start)
 	}

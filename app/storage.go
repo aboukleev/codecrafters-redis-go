@@ -1,18 +1,40 @@
 package main
 
 import (
+	"io"
 	"sync"
 	"time"
 )
+
+type item struct {
+	val     any
+	expiry  int64
+	valType string
+}
 
 type block struct {
 	b   chan string
 	key string
 }
 
+var vals = make(map[string]item)
+
 var waitedKeys = make(map[string][]block)
 
 var waitedKeysLock sync.Mutex
+
+func getFromStorage(key string, valType string) (any, bool) {
+	item, ok := vals[key]
+	if ok {
+		if item.expiry < time.Now().UnixMilli() {
+			println("Expired key ", key)
+			delete(vals, key)
+		} else if item.valType == valType {
+			return item.val, true
+		}
+	}
+	return nil, false
+}
 
 func blockOnKey(key string) block {
 	waitedKeysLock.Lock()
@@ -29,7 +51,6 @@ func blockOnKey(key string) block {
 }
 
 func wakeupBlocked(key string) {
-	println("Unblocking wating")
 	waitedKeysLock.Lock()
 	defer waitedKeysLock.Unlock()
 	bs, ok := waitedKeys[key]
@@ -73,4 +94,16 @@ func (b block) wait(timeout time.Time) bool {
 	}
 
 	return waked
+}
+
+func handleType(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "TYPE", "key"); err != nil {
+		return err
+	}
+	val, ok := vals[args[0]]
+	if ok {
+		return marshalSimpleString(val.valType, wr)
+	} else {
+		return marshalSimpleString("none", wr)
+	}
 }
