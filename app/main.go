@@ -117,6 +117,10 @@ func handleCommand(args []string, conn net.Conn) error {
 		return handleEcho(args[1:], conn)
 	case "TYPE":
 		return handleType(args[1:], conn)
+	case "MULTI":
+		return handleMulti(args[1:], conn)	
+
+
 	default:
 		return errors.New("Bad command")
 	}

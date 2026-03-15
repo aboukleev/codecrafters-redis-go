@@ -14,3 +14,7 @@ func handleEcho(args []string, wr io.Writer) error {
 	}
 	return marshalBulkString(args[0], wr)
 }
+
+func handleMulti(wr io.Writer) error {
+	return marshalSimpleString("OK", wr)
+}
