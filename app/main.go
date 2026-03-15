@@ -49,9 +49,9 @@ func handleConnection(conn net.Conn) error {
 
 	reader := bufio.NewReader(conn)
 	inTransaction := false
+	var queue [][]string
 
 	for {
-		println("In transaction", inTransaction)
 		args, err := parseRequest(reader)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Bad args: %v\n", err)
@@ -62,7 +62,17 @@ func handleConnection(conn net.Conn) error {
 			continue
 		}
 
-		fmt.Printf("Args: %v\n", args)
+		fmt.Printf("In transaction: %v. Args: %v\n", inTransaction, args)
+		if inTransaction {
+			inTransaction, queue, err = handleTransaction(args, queue, conn)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error processing transaction: %v\n", err)
+				if err := marshalError(err, conn); err != nil {
+					break
+				}
+			}
+			continue
+		}
 
 		inTransaction, err = handleCommand(args, conn, inTransaction)
 		if err != nil {
@@ -78,23 +88,36 @@ func handleConnection(conn net.Conn) error {
 	return nil
 }
 
+func handleTransaction(args []string, queue [][]string, conn net.Conn) (bool, [][]string, error) {
+	cmd := strings.ToUpper(args[0])
+	switch cmd {
+	case "MULTI":
+		return true, queue, errors.New("Cannot start new transaction until the current transaction has been processed")
+	case "EXEC":
+		if err := marshalArray(len(queue), conn); err != nil {
+			return false, nil, err
+		}
+		for _, c := range queue {
+			_, err := handleCommand(c, conn, true)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
+				err := marshalError(err, conn)
+				if err != nil {
+					break
+				}
+				continue
+			}
+		}
+		return false, nil, nil
+	case "DISCARD":
+		return false, nil, marshalSimpleString("OK", conn)
+	default:
+		return true, append(queue, args), marshalSimpleString("QUEUED", conn)
+	}
+}
+
 func handleCommand(args []string, conn net.Conn, inTransaction bool) (bool, error) {
 	cmd := strings.ToUpper(args[0])
-
-	if inTransaction {
-		switch cmd {
-		case "MULTI":
-			//ignore
-		case "EXEC":
-			tr, err := handleExec(args[1:], conn, inTransaction)
-			if err != nil {
-				return inTransaction, err
-			}
-			return tr, nil
-		default:
-			return inTransaction, marshalSimpleString("QUEUED", conn)
-		}
-	}
 
 	switch cmd {
 	//single_value
