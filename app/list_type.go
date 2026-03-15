@@ -94,7 +94,7 @@ func handlLpop(args []string, wr io.Writer) error {
 		storeList(key, list[end:])
 		return marshalArrayOfStrings(list[0:end], wr)
 	} else {
-		storeList(key, list)
+		storeList(key, list[1:])
 		return marshalBulkString(list[0], wr)
 	}
 
@@ -130,8 +130,7 @@ func handlBlpop(args []string, wr io.Writer) error {
 		storeList(key, list[1:])
 		return marshalArrayOfStrings([]string{key, list[0]}, wr)
 	}
-	
-	
+
 }
 
 func handlLrange(args []string, wr io.Writer) error {
