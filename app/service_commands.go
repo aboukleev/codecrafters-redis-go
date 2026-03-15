@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 )
 
@@ -20,5 +21,5 @@ func handleMulti(args []string, wr io.Writer) error {
 }
 
 func handleExec(args []string, wr io.Writer) error {
-	return marshalSimpleString("EXEC without MULTI", wr)
+	return errors.New("EXEC without MULTI")
 }
