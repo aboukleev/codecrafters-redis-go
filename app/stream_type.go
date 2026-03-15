@@ -31,21 +31,21 @@ func handleXadd(args []string, wr io.Writer) error {
 	}
 
 	item := storedStreamItem{timestamp, seq, args[2:]}
-	store(key, item)
+	storeStream(key, item)
 	return marshalBulkString(idToStr(item), wr)
 }
 
-func store(key string, v storedStreamItem) {
+func storeStream(key string, v storedStreamItem) {
 	i, ok := getFromStorage(key, "stream")
 	if !ok {
 		stream := make([]storedStreamItem, 1)
 		stream[0] = v
-		vals[key] = item{stream, math.MaxInt64, "stream"}
+		store(key, stream, "stream")
 		wakeupBlocked(key)
 	} else {
 		stri, ok := i.([]storedStreamItem)
 		if ok {
-			vals[key] = item{append(stri, v), math.MaxInt64, "stream"}
+			store(key, append(stri, v), "stream")
 		}
 		wakeupBlocked(key)
 	}

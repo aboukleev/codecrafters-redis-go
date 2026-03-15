@@ -104,8 +104,8 @@ func validateNumOfArgs(args []string, command string, requiredArgNames ...string
 	}
 }
 
-func parseExpiryTime(unit string, amtStr string) (int64, error) {
-	var multiplier int64
+func parseExpiryTime(unit string, amtStr string) (int, error) {
+	var multiplier int
 	switch strings.ToUpper(unit) {
 	case "EX":
 		multiplier = 1000
@@ -119,5 +119,5 @@ func parseExpiryTime(unit string, amtStr string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return amt * multiplier, nil
+	return int(amt) * multiplier, nil
 }

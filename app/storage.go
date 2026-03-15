@@ -6,9 +6,11 @@ import (
 	"time"
 )
 
+var MAX_TIME time.Time = time.Unix(1<<63-62135596801, 999999999)
+
 type item struct {
 	val     any
-	expiry  int64
+	expiry  time.Time
 	valType string
 }
 
@@ -19,6 +21,8 @@ type block struct {
 
 var vals = make(map[string]item)
 
+var storageLock sync.Mutex
+
 var waitedKeys = make(map[string][]block)
 
 var waitedKeysLock sync.Mutex
@@ -26,7 +30,9 @@ var waitedKeysLock sync.Mutex
 func getFromStorage(key string, valType string) (any, bool) {
 	item, ok := vals[key]
 	if ok {
-		if item.expiry < time.Now().UnixMilli() {
+		if item.expiry.Before(time.Now()) {
+			storageLock.Lock()
+			defer storageLock.Unlock()
 			println("Expired key ", key)
 			delete(vals, key)
 		} else if item.valType == valType {
@@ -34,6 +40,20 @@ func getFromStorage(key string, valType string) (any, bool) {
 		}
 	}
 	return nil, false
+}
+
+func store(key string, val any, typpe string) {
+	storageLock.Lock()
+	defer storageLock.Unlock()
+	vals[key] = item{val, MAX_TIME, typpe}
+	go wakeupBlocked(key)
+}
+
+func storeWithExpiry(key string, val any, typpe string, expiry time.Time) {
+	storageLock.Lock()
+	defer storageLock.Unlock()
+	vals[key] = item{val, expiry, typpe}
+	go wakeupBlocked(key)
 }
 
 func blockOnKey(key string) block {

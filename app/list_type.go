@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"io"
-	"math"
 	"strconv"
 	"time"
 )
@@ -22,8 +21,7 @@ func getListFromStorage(key string) ([]string, error) {
 }
 
 func storeList(key string, list []string) {
-	vals[key] = item{list, math.MaxInt64, "list"}
-	wakeupBlocked(key)
+	store(key, list, "list")
 }
 
 func handleRpush(args []string, wr io.Writer) error {
