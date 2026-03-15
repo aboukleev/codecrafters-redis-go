@@ -48,8 +48,10 @@ func handleConnection(conn net.Conn) error {
 	}()
 
 	reader := bufio.NewReader(conn)
+	inTransaction := false
 
 	for {
+		println("In transaction", inTransaction)
 		args, err := parseRequest(reader)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Bad args: %v\n", err)
@@ -62,7 +64,7 @@ func handleConnection(conn net.Conn) error {
 
 		fmt.Printf("Args: %v\n", args)
 
-		err = handleCommand(args, conn)
+		inTransaction, err = handleCommand(args, conn, inTransaction)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
 			err := marshalError(err, conn)
@@ -76,53 +78,60 @@ func handleConnection(conn net.Conn) error {
 	return nil
 }
 
-func handleCommand(args []string, conn net.Conn) error {
+func handleCommand(args []string, conn net.Conn, inTransaction bool) (bool, error) {
 	cmd := strings.ToUpper(args[0])
 
 	switch cmd {
 	//single_value
 	case "SET":
-		return handleSet(args[1:], conn)
+		return inTransaction, handleSet(args[1:], conn)
 	case "GET":
-		return handleGet(args[1:], conn)
+		return inTransaction, handleGet(args[1:], conn)
 	case "INCR":
-		return handleIncr(args[1:], conn)
+		return inTransaction, handleIncr(args[1:], conn)
 
 	//stream
 	case "XADD":
-		return handleXadd(args[1:], conn)
+		return inTransaction, handleXadd(args[1:], conn)
 	case "XRANGE":
-		return handleXrange(args[1:], conn)
+		return inTransaction, handleXrange(args[1:], conn)
 	case "XREAD":
-		return handleXread(args[1:], conn)
+		return inTransaction, handleXread(args[1:], conn)
 
 	//list
 	case "RPUSH":
-		return handleRpush(args[1:], conn)
+		return inTransaction, handleRpush(args[1:], conn)
 	case "LPUSH":
-		return handleLpush(args[1:], conn)
+		return inTransaction, handleLpush(args[1:], conn)
 	case "LRANGE":
-		return handlLrange(args[1:], conn)
+		return inTransaction, handlLrange(args[1:], conn)
 	case "LLEN":
-		return handlLlen(args[1:], conn)
+		return inTransaction, handlLlen(args[1:], conn)
 	case "LPOP":
-		return handlLpop(args[1:], conn)
+		return inTransaction, handlLpop(args[1:], conn)
 	case "BLPOP":
-		return handlBlpop(args[1:], conn)
+		return inTransaction, handlBlpop(args[1:], conn)
 
 	//other
 	case "PING":
-		return handlePing(conn)
+		return inTransaction, handlePing(conn)
 	case "ECHO":
-		return handleEcho(args[1:], conn)
+		return inTransaction, handleEcho(args[1:], conn)
 	case "TYPE":
-		return handleType(args[1:], conn)
+		return inTransaction, handleType(args[1:], conn)
 	case "MULTI":
-		return handleMulti(args[1:], conn)
+		tr, err := handleMulti(args[1:], conn, inTransaction)
+		if err != nil {
+			return inTransaction, nil
+		}
+		return tr, nil
 	case "EXEC":
-		return handleExec(args[1:], conn)
-
+		tr, err := handleExec(args[1:], conn, inTransaction)
+		if err != nil {
+			return inTransaction, err
+		}
+		return tr, nil
 	default:
-		return errors.New("Bad command")
+		return inTransaction, errors.New("Bad command")
 	}
 }

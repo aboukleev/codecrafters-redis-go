@@ -16,10 +16,14 @@ func handleEcho(args []string, wr io.Writer) error {
 	return marshalBulkString(args[0], wr)
 }
 
-func handleMulti(args []string, wr io.Writer) error {
-	return marshalSimpleString("OK", wr)
+func handleMulti(args []string, wr io.Writer, inTransaction bool) (bool, error) {
+	return true, marshalSimpleString("OK", wr)
 }
 
-func handleExec(args []string, wr io.Writer) error {
-	return errors.New("EXEC without MULTI")
+func handleExec(args []string, wr io.Writer, inTransaction bool) (bool, error) {
+	if !inTransaction {
+		return false, errors.New("EXEC without MULTI")
+	} else {
+		return false, marshalEmptyArray(wr)
+	}
 }
