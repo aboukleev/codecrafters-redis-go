@@ -40,12 +40,12 @@ func store(key string, v storedStreamItem) {
 	if !ok {
 		stream := make([]storedStreamItem, 1)
 		stream[0] = v
-		vals[key] = item{nil, stream, math.MaxInt64, "stream"}
+		vals[key] = item{stream, math.MaxInt64, "stream"}
 		wakeupBlocked(key)
 	} else {
 		stri, ok := i.([]storedStreamItem)
 		if ok {
-			vals[key] = item{nil, append(stri, v), math.MaxInt64, "stream"}
+			vals[key] = item{append(stri, v), math.MaxInt64, "stream"}
 		}
 		wakeupBlocked(key)
 	}

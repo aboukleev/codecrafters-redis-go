@@ -7,7 +7,6 @@ import (
 )
 
 type item struct {
-	waitingClients []chan string
 	val            any
 	expiry         int64
 	valType        string
@@ -27,68 +26,25 @@ func getFromStorage(key string, valType string) (any, bool) {
 	return nil, false
 }
 
-func getFromStorageBlocking(key string, valType string, timeout time.Time) (any, bool) {
-	val, ok := getFromStorage(key, valType)
-	if ok && val != nil {
-		return val, true
-	}
-	waiting := make(chan string)
-	if !ok {
-		vals[key] = item{[]chan string{waiting}, nil, math.MaxInt32, valType}
-	}
-	vals[key] = item{append(vals[key].waitingClients, waiting), vals[key].val, vals[key].expiry, vals[key].valType}
 
-	timer := time.NewTimer(time.Until(timeout))
-	defer timer.Stop()
-	select {
-	case <-waiting:
-		return getFromStorage(key, valType)
-	case <-timer.C:
-		return nil, false
-	}
-}
-
-type stored interface {
-	store(key string)
-	storeWithExpiry(key string, expiry int64)
-}
-
-type storedString struct {
-	val string
-}
-
-func (v storedString) store(key string) {
-	go wakeupWaitingClients(vals[key].waitingClients)
-	vals[key] = item{nil, v.val, math.MaxInt64, "string"}
-}
-
-func (v storedString) storeWithExpiry(key string, expiry int64) {
-	go wakeupWaitingClients(vals[key].waitingClients)
-	vals[key] = item{nil, v.val, time.Now().UnixMilli() + expiry, "string"}
-}
-
-func wakeupWaitingClients(clients []chan string) {
-	for i := range clients {
-		clients[i] <- "Key added"
-	}
-}
 
 func handleSet(args []string, wr io.Writer) error {
 	if err := validateNumOfArgs(args, "SET", "key", "value"); err != nil {
 		return err
 	}
-	s := storedString{args[1]}
 	key := args[0]
+	val := args[1]
 	if len(args) == 2 {
-		s.store(key)
+		vals[key] = item{val, math.MaxInt64, "string"}
 	}
 	if len(args) == 4 {
 		expiry, err := parseExpiryTime(args[2], args[3])
 		if err != nil {
 			return err
 		}
-		s.storeWithExpiry(key, expiry)
+		vals[key] = item{val, time.Now().UnixMilli() + expiry, "string"}
 	}
+	wakeupBlocked(key)
 	return marshalSimpleString("OK", wr)
 }
 
