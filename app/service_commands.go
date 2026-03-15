@@ -18,3 +18,7 @@ func handleEcho(args []string, wr io.Writer) error {
 func handleMulti(args []string, wr io.Writer) error {
 	return marshalSimpleString("OK", wr)
 }
+
+func handleExec(args []string, wr io.Writer) error {
+	return marshalSimpleString("EXEC without MULTI", wr)
+}
