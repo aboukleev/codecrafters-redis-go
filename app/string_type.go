@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"strconv"
 	"time"
 )
 
@@ -36,4 +38,37 @@ func handleGet(args []string, wr io.Writer) error {
 	} else {
 		return marshalBulkString(val.(string), wr)
 	}
+}
+
+func handleIncr(args []string, wr io.Writer) error {
+	if err := validateNumOfArgs(args, "INC", "key"); err != nil {
+		return err
+	}
+	key := args[0]
+	newVal, err := computeAndStore(key, increment)
+	println("NEW VAL: ", newVal)
+	if err != nil {
+		return err
+	}
+	return marshalStringAsInt(newVal, wr)
+}
+
+func increment(v item) (string, error) {
+	println(v.valType, " ", v.val)
+	//key absent
+	if v.valType == "" {
+		return "1", nil
+	}
+	if v.valType != "string" {
+		return "0", errors.New("value is not an integer or out of range")
+	}
+	if iStr, ok := v.val.(string); ok {
+		i, err := strconv.Atoi(iStr)
+		if err != nil {
+			return "0", errors.New("value is not an integer or out of range")
+		} else {
+			return strconv.FormatInt(int64(i+1), 10), nil
+		}
+	}
+	return "0", errors.New("value is not an integer or out of range")
 }

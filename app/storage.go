@@ -33,7 +33,6 @@ func getFromStorage(key string, valType string) (any, bool) {
 		if item.expiry.Before(time.Now()) {
 			storageLock.Lock()
 			defer storageLock.Unlock()
-			println("Expired key ", key)
 			delete(vals, key)
 		} else if item.valType == valType {
 			return item.val, true
@@ -47,6 +46,18 @@ func store(key string, val any, typpe string) {
 	defer storageLock.Unlock()
 	vals[key] = item{val, MAX_TIME, typpe}
 	go wakeupBlocked(key)
+}
+
+func computeAndStore(key string, f func(item) (string,error)) (string, error) {
+	storageLock.Lock()
+	defer storageLock.Unlock()
+	newVal, err := f(vals[key])
+	if err != nil {
+		return "", err
+	}
+	vals[key] = item{newVal, MAX_TIME, "string"}
+	go wakeupBlocked(key)
+	return newVal, nil
 }
 
 func storeWithExpiry(key string, val any, typpe string, expiry time.Time) {

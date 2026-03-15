@@ -80,11 +80,13 @@ func handleCommand(args []string, conn net.Conn) error {
 	cmd := strings.ToUpper(args[0])
 
 	switch cmd {
-	//map
+	//single_value
 	case "SET":
 		return handleSet(args[1:], conn)
 	case "GET":
 		return handleGet(args[1:], conn)
+	case "INCR":
+		return handleIncr(args[1:], conn)
 
 	//stream
 	case "XADD":

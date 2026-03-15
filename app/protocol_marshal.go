@@ -43,6 +43,11 @@ func marshalInt(i int, wr io.Writer) error {
 	return err
 }
 
+func marshalStringAsInt(i string, wr io.Writer) error {
+	_, err := fmt.Fprintf(wr, ":%s\r\n", i)
+	return err
+}
+
 func marshalNilBulkString(wr io.Writer) error {
 	if _, err := fmt.Fprintf(wr, "$-1\r\n"); err != nil {
 		return err
