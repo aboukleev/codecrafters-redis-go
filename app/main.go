@@ -16,6 +16,8 @@ type clientState struct {
 	inTransaction       bool
 }
 
+var replicaOf string
+
 func main() {
 	address := ""
 	port, ok := os.LookupEnv("REDIS_PORT")
@@ -25,6 +27,11 @@ func main() {
 		address = "0.0.0.0:" + strconv.FormatInt(int64(*portArg), 10)
 	} else {
 		address = "127.0.0.1:" + port
+	}
+	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
+	flag.Parse()
+	if replicaFlag != nil {
+		replicaOf = *replicaFlag
 	}
 
 	l, err := net.Listen("tcp", address)

@@ -16,5 +16,10 @@ func handleEcho(args []string, wr io.Writer) error {
 }
 
 func handleInfo(args []string, wr io.Writer) error {
-	return marshalBulkString("role:master", wr)
+	if replicaOf == "" {
+		return marshalBulkString("role:master", wr)
+	} else {
+		return marshalBulkString("role:slave", wr)
+	}
+
 }
