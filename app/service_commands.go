@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"io"
 )
 
@@ -15,5 +14,3 @@ func handleEcho(args []string, wr io.Writer) error {
 	}
 	return marshalBulkString(args[0], wr)
 }
-
-

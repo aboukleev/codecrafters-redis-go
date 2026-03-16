@@ -3,17 +3,26 @@ package main
 import (
 	"bufio"
 	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 )
+
+type clientState struct {
+	transactionCommands [][]string
+	inTransaction       bool
+}
 
 func main() {
 	address := ""
 	port, ok := os.LookupEnv("REDIS_PORT")
 	if !ok {
-		address = "0.0.0.0:6379"
+		portArg := flag.CommandLine.Int("port", 6379, "server port")
+		flag.Parse()
+		address = "0.0.0.0:" + strconv.FormatInt(int64(*portArg), 10)
 	} else {
 		address = "127.0.0.1:" + port
 	}
@@ -41,15 +50,14 @@ func main() {
 
 func handleConnection(conn net.Conn) error {
 	fmt.Println("Connection opened", conn.RemoteAddr().String())
-
 	defer func() {
 		conn.Close()
 		println("Connection closed: ", conn.RemoteAddr().String())
 	}()
 
+	state := clientState{}
+
 	reader := bufio.NewReader(conn)
-	inTransaction := false
-	var queue [][]string
 
 	for {
 		args, err := parseRequest(reader)
@@ -62,9 +70,9 @@ func handleConnection(conn net.Conn) error {
 			continue
 		}
 
-		fmt.Printf("In transaction: %v. Args: %v\n", inTransaction, args)
-		if inTransaction {
-			inTransaction, queue, err = handleTransaction(args, queue, conn)
+		fmt.Printf("In transaction: %v. Args: %v\n", state.inTransaction, args)
+		if state.inTransaction {
+			state, err = handleTransaction(args, conn, state)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing transaction: %v\n", err)
 				if err := marshalError(err, conn); err != nil {
@@ -74,7 +82,7 @@ func handleConnection(conn net.Conn) error {
 			continue
 		}
 
-		inTransaction, err = handleCommand(args, conn, inTransaction)
+		state, err = handleCommand(args, conn, state)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
 			err := marshalError(err, conn)
@@ -88,58 +96,56 @@ func handleConnection(conn net.Conn) error {
 	return nil
 }
 
-
-
-func handleCommand(args []string, conn net.Conn, inTransaction bool) (bool, error) {
+func handleCommand(args []string, conn net.Conn, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 
 	switch cmd {
 	//single_value
 	case "SET":
-		return inTransaction, handleSet(args[1:], conn)
+		return state, handleSet(args[1:], conn)
 	case "GET":
-		return inTransaction, handleGet(args[1:], conn)
+		return state, handleGet(args[1:], conn)
 	case "INCR":
-		return inTransaction, handleIncr(args[1:], conn)
+		return state, handleIncr(args[1:], conn)
 
 	//stream
 	case "XADD":
-		return inTransaction, handleXadd(args[1:], conn)
+		return state, handleXadd(args[1:], conn)
 	case "XRANGE":
-		return inTransaction, handleXrange(args[1:], conn)
+		return state, handleXrange(args[1:], conn)
 	case "XREAD":
-		return inTransaction, handleXread(args[1:], conn)
+		return state, handleXread(args[1:], conn)
 
 	//list
 	case "RPUSH":
-		return inTransaction, handleRpush(args[1:], conn)
+		return state, handleRpush(args[1:], conn)
 	case "LPUSH":
-		return inTransaction, handleLpush(args[1:], conn)
+		return state, handleLpush(args[1:], conn)
 	case "LRANGE":
-		return inTransaction, handlLrange(args[1:], conn)
+		return state, handlLrange(args[1:], conn)
 	case "LLEN":
-		return inTransaction, handlLlen(args[1:], conn)
+		return state, handlLlen(args[1:], conn)
 	case "LPOP":
-		return inTransaction, handlLpop(args[1:], conn)
+		return state, handlLpop(args[1:], conn)
 	case "BLPOP":
-		return inTransaction, handlBlpop(args[1:], conn)
+		return state, handlBlpop(args[1:], conn)
 
 	//other
 	case "PING":
-		return inTransaction, handlePing(conn)
+		return state, handlePing(conn)
 	case "ECHO":
-		return inTransaction, handleEcho(args[1:], conn)
+		return state, handleEcho(args[1:], conn)
 	case "TYPE":
-		return inTransaction, handleType(args[1:], conn)
+		return state, handleType(args[1:], conn)
 
 	//transaction
 	case "MULTI":
-		return handleMulti(args[1:], conn, inTransaction)
+		return handleMulti(args[1:], conn)
 	case "EXEC":
-		return handleExec(args[1:], conn, inTransaction)
+		return handleExec(args[1:], conn, state)
 	case "DISCARD":
-		return handleDiscard(args[1:], conn, inTransaction)
+		return handleDiscard(args[1:], conn, state)
 	default:
-		return inTransaction, errors.New("Bad command")
+		return state, errors.New("Bad command")
 	}
 }

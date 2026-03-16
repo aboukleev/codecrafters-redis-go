@@ -9,50 +9,51 @@ import (
 	"strings"
 )
 
-func handleTransaction(args []string, queue [][]string, conn net.Conn) (bool, [][]string, error) {
+func handleTransaction(args []string, conn net.Conn, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":
-		return true, queue, errors.New("Cannot start new transaction until the current transaction has been processed")
+		return clientState{nil, true}, nil
 	case "EXEC":
-		if err := marshalArray(len(queue), conn); err != nil {
-			return false, nil, err
+		if err := marshalArray(len(state.transactionCommands), conn); err != nil {
+			return clientState{}, err
 		}
-		for _, c := range queue {
-			_, err := handleCommand(c, conn, true)
+		for _, c := range state.transactionCommands {
+			_, err := handleCommand(c, conn, state)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
-				err := marshalError(err, conn)
-				if err != nil {
-					break
+				if err := marshalError(err, conn); err != nil {
+					return clientState{}, err
 				}
 				continue
 			}
 		}
-		return false, nil, nil
+		return clientState{}, nil
 	case "DISCARD":
-		return false, nil, marshalSimpleString("OK", conn)
+		if err := marshalSimpleString("OK", conn); err != nil {
+			return clientState{}, err
+		}
+		return clientState{}, nil
 	default:
-		return true, append(queue, args), marshalSimpleString("QUEUED", conn)
+		if err := marshalSimpleString("QUEUED", conn); err != nil {
+			return clientState{}, err
+		}
+		return clientState{append(state.transactionCommands, args), true}, nil
 	}
 }
 
-func handleMulti(args []string, wr io.Writer, inTransaction bool) (bool, error) {
-	return true, marshalSimpleString("OK", wr)
+func handleMulti(args []string, wr io.Writer) (clientState, error) {
+	return clientState{nil, true}, marshalSimpleString("OK", wr)
 }
 
-func handleExec(args []string, wr io.Writer, inTransaction bool) (bool, error) {
-	if !inTransaction {
-		return false, errors.New("EXEC without MULTI")
-	} else {
-		return false, marshalEmptyArray(wr)
-	}
+func handleExec(args []string, wr io.Writer, state clientState) (clientState, error) {
+	return clientState{}, errors.New("EXEC without MULTI")
 }
 
-func handleDiscard(args []string, wr io.Writer, inTransaction bool) (bool, error) {
-	if !inTransaction {
-		return false, errors.New("DISCARD without MULTI")
+func handleDiscard(args []string, wr io.Writer, state clientState) (clientState, error) {
+	if !state.inTransaction {
+		return clientState{}, errors.New("DISCARD without MULTI")
 	} else {
-		return false, marshalEmptyArray(wr)
+		return clientState{}, marshalEmptyArray(wr)
 	}
 }
