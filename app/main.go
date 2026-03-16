@@ -23,15 +23,14 @@ func main() {
 	port, ok := os.LookupEnv("REDIS_PORT")
 	if !ok {
 		portArg := flag.CommandLine.Int("port", 6379, "server port")
+		replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
 		flag.Parse()
+		if replicaFlag != nil {
+			replicaOf = *replicaFlag
+		}
 		address = "0.0.0.0:" + strconv.FormatInt(int64(*portArg), 10)
 	} else {
 		address = "127.0.0.1:" + port
-	}
-	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
-	flag.Parse()
-	if replicaFlag != nil {
-		replicaOf = *replicaFlag
 	}
 
 	l, err := net.Listen("tcp", address)
