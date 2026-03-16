@@ -130,13 +130,15 @@ func handleCommand(args []string, conn net.Conn, state clientState) (clientState
 	case "BLPOP":
 		return state, handlBlpop(args[1:], conn)
 
-	//other
+	//service
 	case "PING":
 		return state, handlePing(conn)
 	case "ECHO":
 		return state, handleEcho(args[1:], conn)
 	case "TYPE":
 		return state, handleType(args[1:], conn)
+	case "INFO":
+		return state, handleInfo(args[1:], conn)
 
 	//transaction
 	case "MULTI":
@@ -145,6 +147,7 @@ func handleCommand(args []string, conn net.Conn, state clientState) (clientState
 		return handleExec(args[1:], conn, state)
 	case "DISCARD":
 		return handleDiscard(args[1:], conn, state)
+
 	default:
 		return state, errors.New("Bad command")
 	}

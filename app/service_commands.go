@@ -14,3 +14,7 @@ func handleEcho(args []string, wr io.Writer) error {
 	}
 	return marshalBulkString(args[0], wr)
 }
+
+func handleInfo(wr io.Writer) error {
+	return marshalBulkString("role:master", wr)
+}
