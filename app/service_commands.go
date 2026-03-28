@@ -16,11 +16,12 @@ func handleEcho(args []string, wr io.Writer) error {
 }
 
 func handleInfo(args []string, wr io.Writer) error {
-	if replicaOf == "" {
+	if masterHost == "" {
 		return marshalBulkString(
 			`role:master
-			 master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb
-			 master_repl_offset:0`, wr)
+			master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb
+            master_repl_offset:0
+	`, wr)
 	} else {
 		return marshalBulkString("role:slave", wr)
 	}

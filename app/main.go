@@ -16,24 +16,38 @@ type clientState struct {
 	inTransaction       bool
 }
 
-var replicaOf string
+var masterHost string
+var masterPort int
 
 func main() {
-	address := ""
-	port, ok := os.LookupEnv("REDIS_PORT")
-	if !ok {
-		portArg := flag.CommandLine.Int("port", 6379, "server port")
-		replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
-		flag.Parse()
-		if replicaFlag != nil {
-			replicaOf = *replicaFlag
+	masterHost = ""
+	masterPort = 0
+	portArg := flag.CommandLine.Int("port", 6379, "server port")
+	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
+	flag.Parse()
+	if *replicaFlag != "" {
+		hp := strings.Split(*replicaFlag, " ")
+		if len(hp) < 2 {
+			println("Cannot parse replicaof flag")
 		}
-		address = "0.0.0.0:" + strconv.FormatInt(int64(*portArg), 10)
-	} else {
-		address = "127.0.0.1:" + port
+		masterHost = hp[0]
+		mp, err := strconv.Atoi(hp[1])
+		if err != nil {
+			println("Bad port")
+			os.Exit(0)
+		}
+		masterPort = mp
+		conn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Cannot establish connection on host %s port %d. Error %v", masterHost, masterPort, err)
+			os.Exit(1)
+		}
+		defer conn.Close()
+		marshalArrayOfStrings([]string{"PING"}, conn)
+
 	}
 
-	l, err := net.Listen("tcp", address)
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {
 		println("Failed to start connection ", err)
 		os.Exit(1)
