@@ -27,3 +27,8 @@ func handleInfo(args []string, wr io.Writer) error {
 	}
 
 }
+
+func handleReplconf(args []string, wr io.Writer) error {
+	return marshalSimpleString("OK", wr)
+
+}

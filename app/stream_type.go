@@ -408,7 +408,7 @@ func marshalArrayOfStreamItems(items []storedStreamItem, wr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		err = marshalArrayOfStrings(items[i].vals, wr)
+		err = marshalArrayOfBulkStrings(items[i].vals, wr)
 		if err != nil {
 			return err
 		}

@@ -90,7 +90,7 @@ func handlLpop(args []string, wr io.Writer) error {
 		end = min(len(list), end)
 		end = max(0, end)
 		storeList(key, list[end:])
-		return marshalArrayOfStrings(list[0:end], wr)
+		return marshalArrayOfBulkStrings(list[0:end], wr)
 	} else {
 		storeList(key, list[1:])
 		return marshalBulkString(list[0], wr)
@@ -126,7 +126,7 @@ func handlBlpop(args []string, wr io.Writer) error {
 			}
 		}
 		storeList(key, list[1:])
-		return marshalArrayOfStrings([]string{key, list[0]}, wr)
+		return marshalArrayOfBulkStrings([]string{key, list[0]}, wr)
 	}
 
 }
@@ -165,5 +165,5 @@ func handlLrange(args []string, wr io.Writer) error {
 		end = len(list) - 1
 	}
 
-	return marshalArrayOfStrings(list[start:end+1], wr)
+	return marshalArrayOfBulkStrings(list[start:end+1], wr)
 }

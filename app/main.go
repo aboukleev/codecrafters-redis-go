@@ -20,32 +20,9 @@ var masterHost string
 var masterPort int
 
 func main() {
-	masterHost = ""
-	masterPort = 0
 	portArg := flag.CommandLine.Int("port", 6379, "server port")
 	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
 	flag.Parse()
-	if *replicaFlag != "" {
-		hp := strings.Split(*replicaFlag, " ")
-		if len(hp) < 2 {
-			println("Cannot parse replicaof flag")
-		}
-		masterHost = hp[0]
-		mp, err := strconv.Atoi(hp[1])
-		if err != nil {
-			println("Bad port")
-			os.Exit(0)
-		}
-		masterPort = mp
-		conn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Cannot establish connection on host %s port %d. Error %v", masterHost, masterPort, err)
-			os.Exit(1)
-		}
-		defer conn.Close()
-		marshalArrayOfStrings([]string{"PING"}, conn)
-
-	}
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {
@@ -54,6 +31,14 @@ func main() {
 	}
 	defer l.Close()
 	fmt.Println("Listening on ", l.Addr().String())
+
+	masterConn, err := initReplication(*replicaFlag, int64(*portArg))
+	if err != nil {
+		println("Failed to start replication", err.Error())
+	}
+	if masterConn != nil {
+		defer masterConn.Close()
+	}
 
 	for {
 		conn, err := l.Accept()
@@ -66,6 +51,38 @@ func main() {
 
 	}
 
+}
+
+func initReplication(replicaArg string, replicaPort int64) (net.Conn, error) {
+	if replicaArg != "" {
+		hp := strings.Split(replicaArg, " ")
+		if len(hp) < 2 {
+			return nil, errors.New("Cannot parse host port in --replicaof flag")
+		}
+		masterHost = hp[0]
+		mp, err := strconv.Atoi(hp[1])
+		if err != nil {
+			return nil, err
+		}
+		masterPort = mp
+		conn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
+		if err != nil {
+			return nil, err
+		}
+		if err := marshalArrayOfBulkStrings([]string{"PING"}, conn); err != nil {
+			return nil, err
+		}
+		if err := marshalArrayOfBulkStrings([]string{"REPLCONF", "listening-port", strconv.FormatInt(replicaPort, 10)}, conn); err != nil {
+			return nil, err
+		}
+		if err := marshalArrayOfBulkStrings([]string{"REPLCONF", "capa", "psync2"}, conn); err != nil {
+			return nil, err
+		}
+		fmt.Println("Connected to master: ", masterHost, masterPort)
+		return conn, nil
+	} else {
+		return nil, nil
+	}
 }
 
 func handleConnection(conn net.Conn) error {
@@ -159,6 +176,8 @@ func handleCommand(args []string, conn net.Conn, state clientState) (clientState
 		return state, handleType(args[1:], conn)
 	case "INFO":
 		return state, handleInfo(args[1:], conn)
+	case "REPLCONF":
+		return state, handleReplconf(args[1:], conn)
 
 	//transaction
 	case "MULTI":

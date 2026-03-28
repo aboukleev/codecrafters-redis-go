@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-func marshalArrayOfStrings(arr []string, wr io.Writer) (err error) {
+func marshalArrayOfBulkStrings(arr []string, wr io.Writer) (err error) {
 	if err := marshalArray(len(arr), wr); err != nil {
 		return err
 	}
