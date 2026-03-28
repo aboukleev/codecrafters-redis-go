@@ -132,3 +132,29 @@ func parseExpiryTime(unit string, amtStr string) (int, error) {
 	}
 	return int(amt) * multiplier, nil
 }
+
+func receiveRdb(r *bufio.Reader) error {
+	reader := bufio.NewReader(r)
+	lb, err := reader.ReadByte()
+	if err != nil {
+		return err
+	}
+	if lb != '$' {
+		return errors.New("Bad RDB file start")
+	}
+	lStr, err := reader.ReadString('\r')
+	if err != nil {
+		return err
+	}
+	ln, err := strconv.Atoi(lStr)
+	if err != nil {
+		return err
+	}
+	rdb := make([]byte, 0, ln)
+	if n, err := reader.Read(rdb); n < ln {
+		return errors.New("Read less than declared RDB length")
+	} else if err != nil {
+		return err
+	}
+	return nil
+}

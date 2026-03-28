@@ -81,6 +81,7 @@ func initReplication(replicaArg string, replicaPort int) (net.Conn, error) {
 		if _, err := requestMaster(conn, "PSYNC", "?", "-1"); err != nil {
 			return nil, err
 		}
+		receiveRdb(bufio.NewReader(conn))
 		fmt.Println("Synced to master.")
 		return conn, nil
 	} else {
