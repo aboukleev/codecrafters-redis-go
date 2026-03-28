@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-func parseRequest(r *bufio.Reader) ([]string, error) {
+func parse(r *bufio.Reader) ([]string, error) {
 	b, err := r.ReadByte()
 	if err != nil {
 		return nil, err
@@ -17,8 +17,19 @@ func parseRequest(r *bufio.Reader) ([]string, error) {
 	switch b {
 	case '*':
 		return parseArrayOfBulkStrings(r)
+	case '+':
+		return parseSimpleString(r)
 	default:
 		return nil, errors.New("Unsupported type")
+	}
+}
+
+func parseSimpleString(r *bufio.Reader) ([]string, error) {
+	str, err := r.ReadString('\r')
+	if err != nil {
+		return nil, err
+	} else {
+		return []string{str}, nil
 	}
 }
 

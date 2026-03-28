@@ -46,9 +46,7 @@ func main() {
 			println("Error accepting connection: ", err.Error())
 			os.Exit(1)
 		}
-
 		go handleConnection(conn)
-
 	}
 
 }
@@ -71,6 +69,13 @@ func initReplication(replicaArg string, replicaPort int64) (net.Conn, error) {
 		}
 		if err := marshalArrayOfBulkStrings([]string{"PING"}, conn); err != nil {
 			return nil, err
+		}
+		resp, err := parse(bufio.NewReader(conn))
+		if err != nil {
+			return nil, err
+		}
+		if len(resp) != 1 && resp[0] != "PONG" {
+			return nil, errors.New("Bad handshake response")
 		}
 		if err := marshalArrayOfBulkStrings([]string{"REPLCONF", "listening-port", strconv.FormatInt(replicaPort, 10)}, conn); err != nil {
 			return nil, err
@@ -97,7 +102,7 @@ func handleConnection(conn net.Conn) error {
 	reader := bufio.NewReader(conn)
 
 	for {
-		args, err := parseRequest(reader)
+		args, err := parse(reader)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Bad args: %v\n", err)
 			err := marshalError(err, conn)

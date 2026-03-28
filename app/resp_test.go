@@ -60,25 +60,24 @@ func TestNilStringWithRemainder(t *testing.T) {
 //ARRAYS
 
 func TestNilArray(t *testing.T) {
-	arr, err := parseRequest(bufio.NewReader(strings.NewReader("*-1\r\n")))
+	arr, err := parse(bufio.NewReader(strings.NewReader("*-1\r\n")))
 	assertArr(arr, err, nil, "", t)
 }
 
 func TestEmptyArray(t *testing.T) {
-	arr, err := parseRequest(bufio.NewReader(strings.NewReader("*0\r\n")))
+	arr, err := parse(bufio.NewReader(strings.NewReader("*0\r\n")))
 	assertArr(arr, err, []string{}, "", t)
 }
 
 func TestHelloWorldArray(t *testing.T) {
-	arr, err := parseRequest(bufio.NewReader(strings.NewReader("*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n")))
+	arr, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n")))
 	assertArr(arr, err, []string{"hello", "world"}, "", t)
 }
 
 func TestEchoArray(t *testing.T) {
-	arr, err := parseRequest(bufio.NewReader(strings.NewReader("*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n")))
+	arr, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n")))
 	assertArr(arr, err, []string{"ECHO", "hey"}, "", t)
 }
-
 
 //UTILS
 
