@@ -32,7 +32,7 @@ func main() {
 	defer l.Close()
 	fmt.Println("Listening on ", l.Addr().String())
 
-	masterConn, err := initReplication(*replicaFlag, int64(*portArg))
+	masterConn, err := initReplication(*replicaFlag, *portArg)
 	if err != nil {
 		println("Failed to start replication", err.Error())
 	}
@@ -51,7 +51,7 @@ func main() {
 
 }
 
-func initReplication(replicaArg string, replicaPort int64) (net.Conn, error) {
+func initReplication(replicaArg string, replicaPort int) (net.Conn, error) {
 	if replicaArg != "" {
 		hp := strings.Split(replicaArg, " ")
 		if len(hp) < 2 {
@@ -67,27 +67,36 @@ func initReplication(replicaArg string, replicaPort int64) (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := marshalArrayOfBulkStrings([]string{"PING"}, conn); err != nil {
+
+		if _, err = requestMaster(conn, "PING"); err != nil {
 			return nil, err
 		}
-		resp, err := parse(bufio.NewReader(conn))
-		if err != nil {
+		if _, err := requestMaster(conn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
 			return nil, err
 		}
-		if len(resp) != 1 && resp[0] != "PONG" {
-			return nil, errors.New("Bad handshake response")
-		}
-		if err := marshalArrayOfBulkStrings([]string{"REPLCONF", "listening-port", strconv.FormatInt(replicaPort, 10)}, conn); err != nil {
-			return nil, err
-		}
-		if err := marshalArrayOfBulkStrings([]string{"REPLCONF", "capa", "psync2"}, conn); err != nil {
+		if _, err := requestMaster(conn, "REPLCONF", "capa", "psync2"); err != nil {
 			return nil, err
 		}
 		fmt.Println("Connected to master: ", masterHost, masterPort)
+		if _, err := requestMaster(conn, "PSYNC", "?", "-1"); err != nil {
+			return nil, err
+		}
+		fmt.Println("Synced to master.")
 		return conn, nil
 	} else {
 		return nil, nil
 	}
+}
+
+func requestMaster(conn net.Conn, request ...string) ([]string, error) {
+	fmt.Fprintf(os.Stdout, "Master request: %v\n", request)
+	if err := marshalArrayOfBulkStrings(request, conn); err != nil {
+		return nil, err
+	}
+	reader := bufio.NewReader(conn)
+	resp, err := parse(reader)
+	fmt.Fprintf(os.Stdout, "Master response: %v\n", resp)
+	return resp, err
 }
 
 func handleConnection(conn net.Conn) error {
@@ -183,6 +192,8 @@ func handleCommand(args []string, conn net.Conn, state clientState) (clientState
 		return state, handleInfo(args[1:], conn)
 	case "REPLCONF":
 		return state, handleReplconf(args[1:], conn)
+	case "PSYNC":
+		return state, handlePsync(args[1:], conn)
 
 	//transaction
 	case "MULTI":

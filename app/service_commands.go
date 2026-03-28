@@ -32,3 +32,8 @@ func handleReplconf(args []string, wr io.Writer) error {
 	return marshalSimpleString("OK", wr)
 
 }
+
+func handlePsync(args []string, wr io.Writer) error {
+	return marshalSimpleString("FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0", wr)
+
+}
