@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"strconv"
 )
 
 func handlePing(wr io.Writer) error {
@@ -28,11 +29,11 @@ func handleInfo(args []string, wr io.Writer) error {
 
 }
 
-func handleReplconf(args []string, wr io.ReadWriter) error {
+func handleReplconf(args []string, wr io.ReadWriter, state clientState) error {
 	println("GOT REPLCONF")
 	if args[0] == "GETACK" && args[1] == "*" && masterConnection != nil {
 		println("Master requested ACK")
-		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", "0"}, masterConnection)
+		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot)}, masterConnection)
 	}
 	return marshalSimpleString("OK", wr)
 }

@@ -8,75 +8,89 @@ import (
 )
 
 func TestEmptyBulkString(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$0\r\n\r\n")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$0\r\n\r\n")))
 	assert(str, "", err, t)
+	assertEq(got, 3, t)
 }
 
 func TestHelloString(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader(("$5\r\nhello\r\n"))))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader(("$5\r\nhello\r\n"))))
 	assert(str, "hello", err, t)
+	assertEq(got, 8, t)
 }
 
 func TestHelloStringWithRemainder(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$5\r\nhello\r\nabc")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$5\r\nhello\r\nabc")))
 	assert(str, "hello", err, t)
+	assertEq(got, 8, t)
 }
 
 func TestHelloWithCrLf(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$8\r\nhel\r\nl\no\r\nabc\r\n")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$8\r\nhel\r\nl\no\r\nabc\r\n")))
 	assert(str, "hel\r\nl\no", err, t)
+	assertEq(got, 11, t)
 }
 
 func TestStartString(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("-21\r\nhello\r\nabc")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("-21\r\nhello\r\nabc")))
 	assertError(str, err, t)
+	assertEq(got, 0, t)
 }
 
 func TestBadLengthFormat(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$badlength\r\nhello\r\nabc")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$badlength\r\nhello\r\nabc")))
 	assertError(str, err, t)
+	assertEq(got, 0, t)
 }
 
 func TestIncorrectLength(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$5\r\nhe")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$5\r\nhe")))
 	assertError(str, err, t)
+	assertEq(got, 0, t)
 }
 
 func TestBadLengthDelimiter(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$2\r\nhe")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$2\r\nhe")))
 	assertError(str, err, t)
+	assertEq(got, 0, t)
 }
 
 func TestNilString(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$-1\r\n")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$-1\r\n")))
 	assert(str, "", err, t)
+	assertEq(got, 8, t)
 }
 
 func TestNilStringWithRemainder(t *testing.T) {
-	str, err := parseBulkString(bufio.NewReader(strings.NewReader("$-1\r\nabc")))
+	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$-1\r\nabc")))
 	assert(str, "", err, t)
+	assertEq(got, 8, t)
 }
 
 //ARRAYS
 
 func TestNilArray(t *testing.T) {
-	arr, err := parse(bufio.NewReader(strings.NewReader("*-1\r\n")))
+	arr, got, err := parse(bufio.NewReader(strings.NewReader("*-1\r\n")))
 	assertArr(arr, err, nil, "", t)
+	assertEq(got, 8, t)
 }
 
 func TestEmptyArray(t *testing.T) {
-	arr, err := parse(bufio.NewReader(strings.NewReader("*0\r\n")))
+	arr, got, err := parse(bufio.NewReader(strings.NewReader("*0\r\n")))
 	assertArr(arr, err, []string{}, "", t)
+	assertEq(got, 8, t)
 }
 
 func TestHelloWorldArray(t *testing.T) {
-	arr, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n")))
+	arr, got, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n")))
 	assertArr(arr, err, []string{"hello", "world"}, "", t)
+	assertEq(got, 8, t)
 }
 
 func TestEchoArray(t *testing.T) {
-	arr, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n")))
+	arr, got, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n")))
 	assertArr(arr, err, []string{"ECHO", "hey"}, "", t)
+	assertEq(got, 8, t)
 }
 
 //UTILS
@@ -122,4 +136,12 @@ func equals[T comparable](sl1 []T, sl2 []T) bool {
 		}
 	}
 	return true
+}
+
+func assertEq(actual int, expected int, t *testing.T) {
+	if actual != expected {
+		fmt.Printf("Actual: %v Expected: %v\n", actual, expected)
+		t.FailNow()
+	}
+
 }

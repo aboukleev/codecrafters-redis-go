@@ -15,6 +15,7 @@ import (
 type clientState struct {
 	transactionCommands [][]string
 	inTransaction       bool
+	bytesGot            int
 }
 
 var masterHost string
@@ -52,7 +53,7 @@ func sendRequest(conn io.ReadWriter, request ...string) ([]string, error) {
 		return nil, err
 	}
 	reader := bufio.NewReader(conn)
-	resp, err := parse(reader)
+	resp, _, err := parse(reader)
 	fmt.Fprintf(os.Stdout, "Response: %v\n", resp)
 	return resp, err
 }
@@ -62,7 +63,9 @@ func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
 	state := clientState{}
 
 	for {
-		args, err := parse(bufio.NewReader(conn))
+		args, gotBytes, err := parse(bufio.NewReader(conn))
+		state.bytesGot += gotBytes
+
 		if err == io.EOF {
 			println("Master closed connection")
 			break
@@ -155,7 +158,7 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 
 	//transaction
 	case "MULTI":
-		s, err := handleMulti(args[1:], conn)
+		s, err := handleMulti(args[1:], conn, state)
 		return s, err, false
 	case "EXEC":
 		s, err := handleExec(args[1:], conn, state)
@@ -166,7 +169,7 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 
 	//replication
 	case "REPLCONF":
-		return state, handleReplconf(args[1:], conn), false
+		return state, handleReplconf(args[1:], conn, state), false
 
 	default:
 		return state, errors.New("Bad command"), false

@@ -9,10 +9,10 @@ import (
 	"strings"
 )
 
-func parse(r *bufio.Reader) ([]string, error) {
+func parse(r *bufio.Reader) ([]string, int, error) {
 	b, err := r.ReadByte()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	switch b {
 	case '*':
@@ -20,91 +20,96 @@ func parse(r *bufio.Reader) ([]string, error) {
 	case '+':
 		return parseSimpleString(r)
 	default:
-		return nil, errors.New("Unsupported type")
+		return nil, 0, errors.New("Unsupported type")
 	}
 }
 
-func parseSimpleString(r *bufio.Reader) ([]string, error) {
+func parseSimpleString(r *bufio.Reader) ([]string, int, error) {
 	str, err := r.ReadString('\r')
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	} else {
-		return []string{str}, nil
+		return []string{str}, 1 + len(str), nil
 	}
 }
 
-func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, error) {
+func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
+
 	lengthStr, err := r.ReadString('\r')
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	b, err := r.ReadByte()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if b != '\n' {
-		return nil, errors.New("Bad delimiter")
+		return nil, 0, errors.New("Bad delimiter")
 	}
 	length, err := strconv.ParseInt(lengthStr[:len(lengthStr)-1], 0, 0)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if length == -1 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	args := make([]string, 0, length)
+	gotBytes := 1 + len(strconv.Itoa(int(length)))
 	for i := 0; i < int(length); i++ {
-		str, err := parseBulkString(r)
+		str, b, err := parseBulkString(r)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		args = append(args, str)
+		gotBytes += b
 	}
 	if len(args) < int(length) {
 
-		return nil, errors.New("Less array elements read than specified")
+		return nil, 0, errors.New("Less array elements read than specified")
 	}
-	return args, nil
+	return args, gotBytes, nil
 }
 
-func parseBulkString(r *bufio.Reader) (string, error) {
+func parseBulkString(r *bufio.Reader) (string, int, error) {
 	b, err := r.ReadByte()
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if b != '$' {
-		return "", errors.New("Not a bulk string")
+		return "", 0, errors.New("Not a bulk string")
 	}
 	lengthStr, err := r.ReadString('\r')
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	b, err = r.ReadByte()
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if b != '\n' {
-		return "", errors.New("Bad delimiter")
+		return "", 0, errors.New("Bad delimiter")
 	}
-	length, err := strconv.ParseInt(lengthStr[:len(lengthStr)-1], 0, 0)
+	length, err := strconv.Atoi(lengthStr[:len(lengthStr)-1])
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if length == -1 {
-		return "", nil
+		return "", 0, nil
 	}
 	buf := make([]byte, length+2)
 	n, err := io.ReadFull(r, buf)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if n < int(length+2) {
-		return "", errors.New("Incorrect length string")
+		return "", 0, errors.New("Incorrect length string")
 	}
 	if buf[length] != '\r' || buf[length+1] != '\n' {
-		return "", errors.New("Incorrect delimiter")
+		return "", 0, errors.New("Incorrect delimiter")
 	}
-	return string(buf[:len(buf)-2]), nil
+	return string(buf[:len(buf)-2]),
+		1 + len(strconv.Itoa(length)) + 2 + length, //$1234\r\nstring
+		nil
 }
 
 func validateNumOfArgs(args []string, command string, requiredArgNames ...string) error {
