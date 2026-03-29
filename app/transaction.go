@@ -4,12 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"strings"
 )
 
-func handleTransaction(args []string, conn net.Conn, state clientState) (clientState, error) {
+func handleTransaction(args []string, conn io.ReadWriter, state clientState, replicas []io.ReadWriter) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":
@@ -19,7 +18,8 @@ func handleTransaction(args []string, conn net.Conn, state clientState) (clientS
 			return clientState{}, err
 		}
 		for _, c := range state.transactionCommands {
-			_, err := handleCommand(c, conn, state)
+			_, err, stateChanged := handleCommand(c, conn, state)
+			resendCommandToReplicas(c, stateChanged)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
 				if err := marshalError(err, conn); err != nil {

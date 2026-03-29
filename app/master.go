@@ -1,0 +1,54 @@
+package main
+
+import (
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"sync"
+)
+
+var replicaCons []io.ReadWriter
+var replicaConsMutex sync.Mutex
+
+func handleConnectionAsMaster(conn net.Conn) {
+	fmt.Println("Connection opened", conn.RemoteAddr().String())
+	defer func() {
+		conn.Close()
+		println("Connection closed: ", conn.RemoteAddr().String())
+	}()
+
+	handleConnection(conn, replicaCons)
+}
+
+func resendCommandToReplicas(args []string, stateChanged bool) {
+	if stateChanged {
+		for _, r := range replicaCons {
+			err := marshalArrayOfBulkStrings(args, r)
+			if err != nil {
+				println("Error replicating changes to replica", err.Error())
+			}
+			fmt.Fprintf(os.Stdout, "Sent command to replica: %v\n", args)
+		}
+	}
+}
+
+func handlePsync(args []string, conn io.ReadWriter) error {
+	if err := marshalSimpleString("FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0", conn); err != nil {
+		return err
+	}
+	rdb, err := hex.DecodeString("524544495330303131fa0972656469732d76657205372e32" +
+		"2e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc" +
+		"2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2")
+	if err != nil {
+		return err
+	}
+	if err := marshalRdb(rdb, conn); err != nil {
+		return err
+	}
+	replicaConsMutex.Lock()
+	defer replicaConsMutex.Unlock()
+	replicaCons = append(replicaCons, conn)
+	return nil
+}
