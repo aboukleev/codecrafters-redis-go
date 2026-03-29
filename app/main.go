@@ -64,6 +64,7 @@ func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
 	for {
 		args, err := parse(bufio.NewReader(conn))
 		if err == io.EOF {
+			println("Master closed connection")
 			break
 		}
 		if err != nil {

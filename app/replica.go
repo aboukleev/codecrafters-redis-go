@@ -37,6 +37,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 		if err != nil {
 			return err
 		}
+		fmt.Println("Connected to master: ", masterHost, masterPort)
 
 		if _, err = sendRequest(masterConn, "PING"); err != nil {
 			return err
@@ -47,12 +48,12 @@ func startReplica(replicaArg string, replicaPort int) error {
 		if _, err := sendRequest(masterConn, "REPLCONF", "capa", "psync2"); err != nil {
 			return err
 		}
-		fmt.Println("Connected to master: ", masterHost, masterPort)
 		if _, err := sendRequest(masterConn, "PSYNC", "?", "-1"); err != nil {
 			return err
 		}
-		receiveRdb(bufio.NewReader(masterConn))
 		fmt.Println("Connection to master opened.")
+
+		receiveRdb(bufio.NewReader(masterConn))
 		masterConnection = masterConn
 		go handleConnectionAsReplica(readerNullWriter{masterConn})
 		return nil
