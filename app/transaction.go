@@ -8,12 +8,13 @@ import (
 	"strings"
 )
 
-func handleTransaction(args []string, conn io.ReadWriter, state clientState, replicas []io.ReadWriter) (clientState, error) {
+func handleTransaction(args []string, conn io.ReadWriter, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":
 		return clientState{nil, true}, nil
 	case "EXEC":
+		println("Executing transaction")
 		if err := marshalArray(len(state.transactionCommands), conn); err != nil {
 			return clientState{}, err
 		}
@@ -30,11 +31,13 @@ func handleTransaction(args []string, conn io.ReadWriter, state clientState, rep
 		}
 		return clientState{}, nil
 	case "DISCARD":
+		println("Discrarded transaction")
 		if err := marshalSimpleString("OK", conn); err != nil {
 			return clientState{}, err
 		}
 		return clientState{}, nil
 	default:
+		println("Queued command")
 		if err := marshalSimpleString("QUEUED", conn); err != nil {
 			return clientState{}, err
 		}
@@ -43,6 +46,7 @@ func handleTransaction(args []string, conn io.ReadWriter, state clientState, rep
 }
 
 func handleMulti(args []string, wr io.Writer) (clientState, error) {
+	println("Started transaction")
 	return clientState{nil, true}, marshalSimpleString("OK", wr)
 }
 

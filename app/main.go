@@ -63,6 +63,9 @@ func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
 
 	for {
 		args, err := parse(bufio.NewReader(conn))
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Bad args: %v\n", err)
 			err := marshalError(err, conn)
@@ -74,7 +77,7 @@ func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
 
 		fmt.Printf("In transaction: %v. Args: %v\n", state.inTransaction, args)
 		if state.inTransaction {
-			state, err = handleTransaction(args, conn, state, replicas)
+			state, err = handleTransaction(args, conn, state)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing transaction: %v\n", err)
 				if err := marshalError(err, conn); err != nil {
@@ -84,8 +87,9 @@ func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
 			continue
 		}
 
-		_, err, stateChanged := handleCommand(args, conn, state)
+		s, err, stateChanged := handleCommand(args, conn, state)
 		resendCommandToReplicas(args, stateChanged)
+		state = s
 
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
@@ -152,14 +156,14 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 
 	//transaction
 	case "MULTI":
-		state, err := handleMulti(args[1:], conn)
-		return state, err, false
+		s, err := handleMulti(args[1:], conn)
+		return s, err, false
 	case "EXEC":
-		state, err := handleExec(args[1:], conn, state)
-		return state, err, false
+		s, err := handleExec(args[1:], conn, state)
+		return s, err, false
 	case "DISCARD":
-		state, err := handleDiscard(args[1:], conn, state)
-		return state, err, false
+		s, err := handleDiscard(args[1:], conn, state)
+		return s, err, false
 
 	default:
 		return state, errors.New("Bad command"), false
