@@ -149,8 +149,6 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 		return state, handleType(args[1:], conn), false
 	case "INFO":
 		return state, handleInfo(args[1:], conn), false
-	case "REPLCONF":
-		return state, handleReplconf(args[1:], conn), false
 	case "PSYNC":
 		return state, handlePsync(args[1:], conn), false
 
@@ -164,6 +162,10 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 	case "DISCARD":
 		s, err := handleDiscard(args[1:], conn, state)
 		return s, err, false
+
+	//replication
+	case "REPLCONF":
+		return state, handleReplconf(args[1:], conn), false
 
 	default:
 		return state, errors.New("Bad command"), false

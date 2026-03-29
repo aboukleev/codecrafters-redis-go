@@ -19,6 +19,8 @@ func (readerNullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func (n readerNullWriter) Close() error { return n.conn.Close() }
 
+var masterConn net.Conn
+
 func startReplica(replicaArg string, replicaPort int) error {
 	if replicaArg != "" {
 		hp := strings.Split(replicaArg, " ")
@@ -31,27 +33,27 @@ func startReplica(replicaArg string, replicaPort int) error {
 			return err
 		}
 		masterPort = mp
-		conn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
+		masterConn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
 		if err != nil {
 			return err
 		}
 
-		if _, err = sendRequest(conn, "PING"); err != nil {
+		if _, err = sendRequest(masterConn, "PING"); err != nil {
 			return err
 		}
-		if _, err := sendRequest(conn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
+		if _, err := sendRequest(masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
 			return err
 		}
-		if _, err := sendRequest(conn, "REPLCONF", "capa", "psync2"); err != nil {
+		if _, err := sendRequest(masterConn, "REPLCONF", "capa", "psync2"); err != nil {
 			return err
 		}
 		fmt.Println("Connected to master: ", masterHost, masterPort)
-		if _, err := sendRequest(conn, "PSYNC", "?", "-1"); err != nil {
+		if _, err := sendRequest(masterConn, "PSYNC", "?", "-1"); err != nil {
 			return err
 		}
-		receiveRdb(bufio.NewReader(conn))
+		receiveRdb(bufio.NewReader(masterConn))
 		fmt.Println("Connection to master opened.")
-		go handleConnectionAsReplica(readerNullWriter{conn})
+		go handleConnectionAsReplica(readerNullWriter{masterConn})
 		return nil
 	} else {
 		return nil
