@@ -19,7 +19,7 @@ func (readerNullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func (n readerNullWriter) Close() error { return n.conn.Close() }
 
-var masterConn net.Conn
+var masterConnection net.Conn
 
 func startReplica(replicaArg string, replicaPort int) error {
 	if replicaArg != "" {
@@ -53,6 +53,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 		}
 		receiveRdb(bufio.NewReader(masterConn))
 		fmt.Println("Connection to master opened.")
+		masterConnection = masterConn
 		go handleConnectionAsReplica(readerNullWriter{masterConn})
 		return nil
 	} else {
