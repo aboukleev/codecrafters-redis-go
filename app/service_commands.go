@@ -29,7 +29,7 @@ func handleInfo(args []string, wr io.Writer) error {
 }
 
 func handleReplconf(args []string, wr io.ReadWriter) error {
-	if args[0] == "GETACK" {
+	if args[0] == "GETACK" && args[1] == "*" && masterConn != nil {
 		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", "0"}, masterConn)
 	}
 	return marshalSimpleString("OK", wr)
