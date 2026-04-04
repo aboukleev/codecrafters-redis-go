@@ -10,25 +10,25 @@ import (
 func TestEmptyBulkString(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$0\r\n\r\n")))
 	assert(str, "", err, t)
-	assertEq(got, 3, t)
+	assertEq(got, 6, t)
 }
 
 func TestHelloString(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader(("$5\r\nhello\r\n"))))
 	assert(str, "hello", err, t)
-	assertEq(got, 8, t)
+	assertEq(got, 11, t)
 }
 
 func TestHelloStringWithRemainder(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$5\r\nhello\r\nabc")))
 	assert(str, "hello", err, t)
-	assertEq(got, 8, t)
+	assertEq(got, 11, t)
 }
 
 func TestHelloWithCrLf(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$8\r\nhel\r\nl\no\r\nabc\r\n")))
 	assert(str, "hel\r\nl\no", err, t)
-	assertEq(got, 11, t)
+	assertEq(got, 19, t)
 }
 
 func TestStartString(t *testing.T) {
@@ -58,13 +58,13 @@ func TestBadLengthDelimiter(t *testing.T) {
 func TestNilString(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$-1\r\n")))
 	assert(str, "", err, t)
-	assertEq(got, 8, t)
+	assertEq(got, 5, t)
 }
 
 func TestNilStringWithRemainder(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$-1\r\nabc")))
 	assert(str, "", err, t)
-	assertEq(got, 8, t)
+	assertEq(got, 5, t)
 }
 
 //ARRAYS
@@ -72,25 +72,32 @@ func TestNilStringWithRemainder(t *testing.T) {
 func TestNilArray(t *testing.T) {
 	arr, got, err := parse(bufio.NewReader(strings.NewReader("*-1\r\n")))
 	assertArr(arr, err, nil, "", t)
-	assertEq(got, 8, t)
+	assertEq(got, 4, t)
 }
 
 func TestEmptyArray(t *testing.T) {
 	arr, got, err := parse(bufio.NewReader(strings.NewReader("*0\r\n")))
 	assertArr(arr, err, []string{}, "", t)
-	assertEq(got, 8, t)
+	assertEq(got, 4, t)
 }
 
 func TestHelloWorldArray(t *testing.T) {
 	arr, got, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n")))
 	assertArr(arr, err, []string{"hello", "world"}, "", t)
-	assertEq(got, 8, t)
+	assertEq(got, 26, t)
+}
+
+func TestReplconfArray(t *testing.T) {
+
+	arr, got, err := parse(bufio.NewReader(strings.NewReader("*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n")))
+	assertArr(arr, err, []string{"REPLCONF", "ACK", "*"}, "", t)
+	assertEq(got, 37, t)
 }
 
 func TestEchoArray(t *testing.T) {
 	arr, got, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n")))
 	assertArr(arr, err, []string{"ECHO", "hey"}, "", t)
-	assertEq(got, 8, t)
+	assertEq(got, 23, t)
 }
 
 //UTILS

@@ -94,7 +94,7 @@ func parseBulkString(r *bufio.Reader) (string, int, error) {
 		return "", 0, err
 	}
 	if length == -1 {
-		return "", 0, nil
+		return "", 5, nil
 	}
 	buf := make([]byte, length+2)
 	n, err := io.ReadFull(r, buf)
@@ -108,7 +108,7 @@ func parseBulkString(r *bufio.Reader) (string, int, error) {
 		return "", 0, errors.New("Incorrect delimiter")
 	}
 	return string(buf[:len(buf)-2]),
-		1 + len(strconv.Itoa(length)) + 2 + length, //$1234\r\nstring
+		1 + len(strconv.Itoa(length)) + 2 + length + 2, //$1234\r\nstring\r\n
 		nil
 }
 
@@ -162,4 +162,5 @@ func receiveRdb(r *bufio.Reader) error {
 		return err
 	}
 	return nil
+
 }
