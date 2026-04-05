@@ -80,7 +80,7 @@ func marshalError(err error, wr io.Writer) error {
 }
 
 func marshalRdb(rdb []byte, wr io.Writer) error {
-	if _, err := fmt.Fprintf(wr, "$%d\r\n", len(rdb)); err != nil {
+	if _, err := wr.Write([]byte(fmt.Sprintf("$%d\r\n", len(rdb)))); err != nil {
 		return err
 	}
 	if _, err := wr.Write(rdb); err != nil {

@@ -16,6 +16,7 @@ type clientState struct {
 	transactionCommands [][]string
 	inTransaction       bool
 	bytesGot            int
+	connectionId        string
 }
 
 var masterHost string
@@ -34,7 +35,10 @@ func main() {
 	defer l.Close()
 	fmt.Println("Listening on ", l.Addr().String())
 
-	startReplica(*replicaFlag, *portArg)
+	if err := startReplica(*replicaFlag, *portArg); err != nil {
+		println("Error starting replica", err.Error())
+		os.Exit(1)
+	}
 
 	for {
 		conn, err := l.Accept()
@@ -48,26 +52,32 @@ func main() {
 }
 
 func sendRequest(conn io.ReadWriter, request ...string) ([]string, error) {
-	fmt.Fprintf(os.Stdout, "Request: %v\n", request)
+	println("Request: ", fmt.Sprintf("%v", request))
 	if err := marshalArrayOfBulkStrings(request, conn); err != nil {
 		return nil, err
 	}
 	reader := bufio.NewReader(conn)
 	resp, _, err := parse(reader)
-	fmt.Fprintf(os.Stdout, "Response: %v\n", resp)
+	if err != nil {
+		return nil, err
+	}
+	println("Response: ", fmt.Sprintf("%v", resp))
 	return resp, err
 }
 
-func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
+func handleConnection(conn io.ReadWriter, connectionId string) error {
 
 	state := clientState{}
 
 	for {
+		state.connectionId = connectionId
 		args, gotBytes, err := parse(bufio.NewReader(conn))
 		state.bytesGot += gotBytes
 
+		fmt.Printf("Client %s. Bytes got: %d\n", state.connectionId, state.bytesGot)
+
 		if err == io.EOF {
-			println("Master closed connection")
+			println("Client closed connection")
 			break
 		}
 		if err != nil {
@@ -96,7 +106,7 @@ func handleConnection(conn io.ReadWriter, replicas []io.ReadWriter) error {
 		state = s
 
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
+			fmt.Printf("Error processing command: %v\n", err)
 			err := marshalError(err, conn)
 			if err != nil {
 				break
@@ -118,7 +128,7 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 	case "SET":
 		return state, handleSet(args[1:], conn), true
 	case "GET":
-		return state, handleGet(args[1:], conn), true
+		return state, handleGet(args[1:], conn), false
 	case "INCR":
 		return state, handleIncr(args[1:], conn), true
 
@@ -126,9 +136,9 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 	case "XADD":
 		return state, handleXadd(args[1:], conn), true
 	case "XRANGE":
-		return state, handleXrange(args[1:], conn), true
+		return state, handleXrange(args[1:], conn), false
 	case "XREAD":
-		return state, handleXread(args[1:], conn), true
+		return state, handleXread(args[1:], conn), false
 
 	//list
 	case "RPUSH":
@@ -136,9 +146,9 @@ func handleCommand(args []string, conn io.ReadWriter, state clientState) (client
 	case "LPUSH":
 		return state, handleLpush(args[1:], conn), true
 	case "LRANGE":
-		return state, handlLrange(args[1:], conn), true
+		return state, handlLrange(args[1:], conn), false
 	case "LLEN":
-		return state, handlLlen(args[1:], conn), true
+		return state, handlLlen(args[1:], conn), false
 	case "LPOP":
 		return state, handlLpop(args[1:], conn), true
 	case "BLPOP":

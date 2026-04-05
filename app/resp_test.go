@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+func TestReadString(t *testing.T) {
+	str, err := readString(bufio.NewReader(strings.NewReader("abvg\r\n")))
+	if str != "abvg" || err != nil {
+		fmt.Printf("Actual: %v Expected: %v\n", str, "abvg")
+		t.FailNow()
+	}
+}
+
 func TestEmptyBulkString(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$0\r\n\r\n")))
 	assert(str, "", err, t)
@@ -28,7 +36,7 @@ func TestHelloStringWithRemainder(t *testing.T) {
 func TestHelloWithCrLf(t *testing.T) {
 	str, got, err := parseBulkString(bufio.NewReader(strings.NewReader("$8\r\nhel\r\nl\no\r\nabc\r\n")))
 	assert(str, "hel\r\nl\no", err, t)
-	assertEq(got, 19, t)
+	assertEq(got, 14, t)
 }
 
 func TestStartString(t *testing.T) {
@@ -90,7 +98,7 @@ func TestHelloWorldArray(t *testing.T) {
 func TestReplconfArray(t *testing.T) {
 
 	arr, got, err := parse(bufio.NewReader(strings.NewReader("*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n")))
-	assertArr(arr, err, []string{"REPLCONF", "ACK", "*"}, "", t)
+	assertArr(arr, err, []string{"REPLCONF", "GETACK", "*"}, "", t)
 	assertEq(got, 37, t)
 }
 

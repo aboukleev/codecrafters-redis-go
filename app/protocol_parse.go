@@ -25,36 +25,28 @@ func parse(r *bufio.Reader) ([]string, int, error) {
 }
 
 func parseSimpleString(r *bufio.Reader) ([]string, int, error) {
-	str, err := r.ReadString('\r')
+	str, err := readString(r)
 	if err != nil {
 		return nil, 0, err
-	} else {
-		return []string{str}, 1 + len(str), nil
 	}
+	return []string{str}, 1 + len(str) + 2, nil
 }
 
 func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
 
-	lengthStr, err := r.ReadString('\r')
+	lengthStr, err := readString(r)
 	if err != nil {
 		return nil, 0, err
 	}
-	b, err := r.ReadByte()
-	if err != nil {
-		return nil, 0, err
-	}
-	if b != '\n' {
-		return nil, 0, errors.New("Bad delimiter")
-	}
-	length, err := strconv.ParseInt(lengthStr[:len(lengthStr)-1], 0, 0)
+	length, err := strconv.ParseInt(lengthStr, 0, 0)
 	if err != nil {
 		return nil, 0, err
 	}
 	if length == -1 {
-		return nil, 0, nil
+		return nil, 4, nil
 	}
 	args := make([]string, 0, length)
-	gotBytes := 1 + len(strconv.Itoa(int(length)))
+	gotBytes := 1 + len(strconv.Itoa(int(length))) + 2
 	for i := 0; i < int(length); i++ {
 		str, b, err := parseBulkString(r)
 		if err != nil {
@@ -70,26 +62,35 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
 	return args, gotBytes, nil
 }
 
+func readString(r *bufio.Reader) (string, error) {
+	str, err := r.ReadString('\r')
+	if err != nil {
+		return "", err
+	}
+	//reading \n
+	b, err := r.ReadByte()
+	if err != nil {
+		return "", err
+	}
+	if b != '\n' {
+		return "", errors.New("String should be ended in \r\n")
+	}
+	return str[:len(str)-1], nil
+}
+
 func parseBulkString(r *bufio.Reader) (string, int, error) {
 	b, err := r.ReadByte()
 	if err != nil {
 		return "", 0, err
 	}
 	if b != '$' {
-		return "", 0, errors.New("Not a bulk string")
+		return "", 0, errors.New("Not a bulk string. Got symbol " + string(b))
 	}
-	lengthStr, err := r.ReadString('\r')
+	lengthStr, err := readString(r)
 	if err != nil {
 		return "", 0, err
 	}
-	b, err = r.ReadByte()
-	if err != nil {
-		return "", 0, err
-	}
-	if b != '\n' {
-		return "", 0, errors.New("Bad delimiter")
-	}
-	length, err := strconv.Atoi(lengthStr[:len(lengthStr)-1])
+	length, err := strconv.Atoi(lengthStr)
 	if err != nil {
 		return "", 0, err
 	}
@@ -138,16 +139,16 @@ func parseExpiryTime(unit string, amtStr string) (int, error) {
 	return int(amt) * multiplier, nil
 }
 
-func receiveRdb(r *bufio.Reader) error {
-	reader := bufio.NewReader(r)
-	lb, err := reader.ReadByte()
+func receiveRdb(conn io.ReadWriter) error {
+	r := bufio.NewReader(conn)
+	lb, err := r.ReadByte()
 	if err != nil {
 		return err
 	}
 	if lb != '$' {
-		return errors.New("Bad RDB file start")
+		return errors.New("Bad RDB file start: " + string(lb))
 	}
-	lStr, err := reader.ReadString('\r')
+	lStr, err := readString(r)
 	if err != nil {
 		return err
 	}
@@ -155,9 +156,10 @@ func receiveRdb(r *bufio.Reader) error {
 	if err != nil {
 		return err
 	}
-	rdb := make([]byte, 0, ln)
-	if n, err := reader.Read(rdb); n < ln {
-		return errors.New("Read less than declared RDB length")
+	println("Rdb legnth ", ln)
+	rdb := make([]byte, ln)
+	if n, err := io.ReadFull(r, rdb); n < ln {
+		return fmt.Errorf("Read less than declared RDB length: %d insteadd of %d", n, ln)
 	} else if err != nil {
 		return err
 	}

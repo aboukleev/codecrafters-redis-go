@@ -12,7 +12,7 @@ func handleTransaction(args []string, conn io.ReadWriter, state clientState) (cl
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":
-		return clientState{nil, true, state.bytesGot}, nil
+		return clientState{nil, true, state.bytesGot, state.connectionId}, nil
 	case "EXEC":
 		println("Executing transaction")
 		if err := marshalArray(len(state.transactionCommands), conn); err != nil {
@@ -41,13 +41,13 @@ func handleTransaction(args []string, conn io.ReadWriter, state clientState) (cl
 		if err := marshalSimpleString("QUEUED", conn); err != nil {
 			return clientState{}, err
 		}
-		return clientState{append(state.transactionCommands, args), true, state.bytesGot}, nil
+		return clientState{append(state.transactionCommands, args), true, state.bytesGot, state.connectionId}, nil
 	}
 }
 
 func handleMulti(args []string, wr io.Writer, state clientState) (clientState, error) {
 	println("Started transaction")
-	return clientState{nil, true, state.bytesGot}, marshalSimpleString("OK", wr)
+	return clientState{nil, true, state.bytesGot, state.connectionId}, marshalSimpleString("OK", wr)
 }
 
 func handleExec(args []string, wr io.Writer, state clientState) (clientState, error) {
@@ -58,6 +58,6 @@ func handleDiscard(args []string, wr io.Writer, state clientState) (clientState,
 	if !state.inTransaction {
 		return state, errors.New("DISCARD without MULTI")
 	} else {
-		return clientState{nil, false, state.bytesGot}, marshalEmptyArray(wr)
+		return clientState{nil, false, state.bytesGot, state.connectionId}, marshalEmptyArray(wr)
 	}
 }

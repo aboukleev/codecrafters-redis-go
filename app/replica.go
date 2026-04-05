@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"net"
@@ -18,8 +17,6 @@ func (n readerNullWriter) Read(p []byte) (int, error) { return n.conn.Read(p) }
 func (readerNullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func (n readerNullWriter) Close() error { return n.conn.Close() }
-
-var masterConnection net.Conn
 
 func startReplica(replicaArg string, replicaPort int) error {
 	if replicaArg != "" {
@@ -51,23 +48,24 @@ func startReplica(replicaArg string, replicaPort int) error {
 		if _, err := sendRequest(masterConn, "PSYNC", "?", "-1"); err != nil {
 			return err
 		}
-		fmt.Println("Connection to master opened.")
+		if err := receiveRdb(masterConn); err != nil {
+			return err
+		}
 
-		receiveRdb(bufio.NewReader(masterConn))
-		masterConnection = masterConn
-		go handleConnectionAsReplica(readerNullWriter{masterConn})
+		go handleConnectionAsReplica(masterConn)
+
 		return nil
 	} else {
 		return nil
 	}
 }
 
-func handleConnectionAsReplica(conn readerNullWriter) {
+func handleConnectionAsReplica(conn net.Conn) {
 	defer func() {
 		conn.Close()
-		println("Connection to master closed: ", conn.conn.RemoteAddr().String())
+		println("Connection to master closed: ", conn.RemoteAddr().String())
 	}()
 
 	//replica does not repond to master
-	handleConnection(conn, nil)
+	handleConnection(readerNullWriter{conn}, conn.RemoteAddr().String())
 }

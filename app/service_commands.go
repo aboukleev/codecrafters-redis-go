@@ -21,8 +21,7 @@ func handleInfo(args []string, wr io.Writer) error {
 		return marshalBulkString(
 			`role:master
 			master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb
-            master_repl_offset:0
-	`, wr)
+            master_repl_offset:0`, wr)
 	} else {
 		return marshalBulkString("role:slave", wr)
 	}
@@ -30,10 +29,8 @@ func handleInfo(args []string, wr io.Writer) error {
 }
 
 func handleReplconf(args []string, wr io.ReadWriter, state clientState) error {
-	println("GOT REPLCONF")
-	if args[0] == "GETACK" && args[1] == "*" && masterConnection != nil {
-		println("Master requested ACK")
-		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot)}, masterConnection)
+	if args[0] == "GETACK" && args[1] == "*" {
+		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot)}, wr)
 	}
 	return marshalSimpleString("OK", wr)
 }
