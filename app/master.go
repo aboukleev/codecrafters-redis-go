@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -25,12 +26,26 @@ func handleConnectionAsMaster(conn net.Conn) {
 func resendCommandToReplicas(args []string, stateChanged bool) {
 	if stateChanged {
 		println("Master state changed. Sending to replicas", fmt.Sprintf("%v", replicaCons))
+		toRemove := make([]io.ReadWriter, 0)
 		for _, r := range replicaCons {
 			err := marshalArrayOfBulkStrings(args, r)
 			if err != nil {
 				println("Error replicating changes to replica", err.Error())
+				toRemove = append(toRemove, r)
 			}
 			fmt.Fprintf(os.Stdout, "Sent command to replica: %v\n", args)
+		}
+		if len(toRemove) > 0 {
+			replicaConsMutex.Lock()
+			newReplicaCons := make([]io.ReadWriter, 0)
+			for _, r := range replicaCons {
+				toLeave := !slices.Contains(toRemove, r)
+				if toLeave {
+					newReplicaCons = append(newReplicaCons, r)
+				}
+			}
+			replicaCons = newReplicaCons
+			replicaConsMutex.Unlock()
 		}
 	} else {
 		println("Master state not changed. Not sending to replicas")
