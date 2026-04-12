@@ -102,6 +102,16 @@ func TestReplconfArray(t *testing.T) {
 	assertEq(got, 37, t)
 }
 
+func TestMultipleCommandsInOneFragment(t *testing.T) {
+	str := "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n"
+	rdr := bufio.NewReader(strings.NewReader(str + str + str))
+	for i := 0; i < 3; i++ {
+		arr, got, err := parse(rdr)
+		assertArr(arr, err, []string{"REPLCONF", "GETACK", "*"}, "", t)
+		assertEq(got, 37, t)
+	}
+}
+
 func TestEchoArray(t *testing.T) {
 	arr, got, err := parse(bufio.NewReader(strings.NewReader("*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n")))
 	assertArr(arr, err, []string{"ECHO", "hey"}, "", t)

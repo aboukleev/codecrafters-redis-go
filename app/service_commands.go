@@ -28,9 +28,10 @@ func handleInfo(args []string, wr io.Writer) error {
 
 }
 
-func handleReplconf(args []string, wr io.ReadWriter, state clientState) error {
+func handleReplconf(args []string, wr io.Writer, state clientState) error {
 	if args[0] == "GETACK" && args[1] == "*" {
-		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot)}, wr)
+		//replconf is 37 bytes
+		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot - 37)}, wr)
 	}
 	return marshalSimpleString("OK", wr)
 }

@@ -1,25 +1,27 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 )
 
-type readerNullWriter struct {
-	conn net.Conn
+type nullWriter struct {
 }
 
-func (n readerNullWriter) Read(p []byte) (int, error) { return n.conn.Read(p) }
-
-func (readerNullWriter) Write(p []byte) (int, error) { return len(p), nil }
-
-func (n readerNullWriter) Close() error { return n.conn.Close() }
+func (nullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func startReplica(replicaArg string, replicaPort int) error {
 	if replicaArg != "" {
+
+		readyLock.Lock()
+		defer readyLock.Unlock()
+
 		hp := strings.Split(replicaArg, " ")
 		if len(hp) < 2 {
 			return errors.New("Cannot parse host port in --replicaof flag")
@@ -36,23 +38,25 @@ func startReplica(replicaArg string, replicaPort int) error {
 		}
 		fmt.Println("Connected to master: ", masterHost, masterPort)
 
-		if _, err = sendRequest(masterConn, "PING"); err != nil {
+		r := bufio.NewReader(masterConn)
+
+		if _, err = sendRequest(r, masterConn, "PING"); err != nil {
 			return err
 		}
-		if _, err := sendRequest(masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
+		if _, err := sendRequest(r, masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
 			return err
 		}
-		if _, err := sendRequest(masterConn, "REPLCONF", "capa", "psync2"); err != nil {
+		if _, err := sendRequest(r, masterConn, "REPLCONF", "capa", "psync2"); err != nil {
 			return err
 		}
-		if _, err := sendRequest(masterConn, "PSYNC", "?", "-1"); err != nil {
+		if _, err := sendRequest(r, masterConn, "PSYNC", "?", "-1"); err != nil {
 			return err
 		}
-		if err := receiveRdb(masterConn); err != nil {
+		if err := receiveRdb(r); err != nil {
 			return err
 		}
 
-		go handleConnectionAsReplica(masterConn)
+		go handleConnectionAsReplica(r, masterConn)
 
 		return nil
 	} else {
@@ -60,12 +64,27 @@ func startReplica(replicaArg string, replicaPort int) error {
 	}
 }
 
-func handleConnectionAsReplica(conn net.Conn) {
+func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
+
 	defer func() {
 		conn.Close()
-		println("Connection to master closed: ", conn.RemoteAddr().String())
+		fmt.Fprintf(os.Stdout, "Connection to master closed: %s", conn.RemoteAddr().String())
 	}()
 
-	//replica does not repond to master
-	handleConnection(readerNullWriter{conn}, conn.RemoteAddr().String())
+	state := clientState{}
+	for {
+		readyLock.Lock()
+		readyLock.Unlock()
+
+		//replica does not repond to master
+		state, err = handleRequest(state, r, nullWriter{}, conn, conn.RemoteAddr().String())
+		if err == io.EOF {
+			return err
+		}
+		if err != nil {
+			fmt.Printf("Error on master request %v\n", err)
+			return err
+		}
+
+	}
 }

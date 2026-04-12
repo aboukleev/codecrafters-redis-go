@@ -8,22 +8,22 @@ import (
 	"strings"
 )
 
-func handleTransaction(args []string, conn io.ReadWriter, state clientState) (clientState, error) {
+func handleTransaction(args []string, wr io.Writer, conn io.ReadWriter, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":
 		return clientState{nil, true, state.bytesGot, state.connectionId}, nil
 	case "EXEC":
 		println("Executing transaction")
-		if err := marshalArray(len(state.transactionCommands), conn); err != nil {
+		if err := marshalArray(len(state.transactionCommands), wr); err != nil {
 			return clientState{}, err
 		}
 		for _, c := range state.transactionCommands {
-			_, err, stateChanged := handleCommand(c, conn, state)
+			_, err, stateChanged := handleCommand(c, wr, conn, state)
 			resendCommandToReplicas(c, stateChanged)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
-				if err := marshalError(err, conn); err != nil {
+				if err := marshalError(err, wr); err != nil {
 					return clientState{}, err
 				}
 				continue
@@ -32,13 +32,13 @@ func handleTransaction(args []string, conn io.ReadWriter, state clientState) (cl
 		return clientState{}, nil
 	case "DISCARD":
 		println("Discrarded transaction")
-		if err := marshalSimpleString("OK", conn); err != nil {
+		if err := marshalSimpleString("OK", wr); err != nil {
 			return clientState{}, err
 		}
 		return clientState{}, nil
 	default:
 		println("Queued command")
-		if err := marshalSimpleString("QUEUED", conn); err != nil {
+		if err := marshalSimpleString("QUEUED", wr); err != nil {
 			return clientState{}, err
 		}
 		return clientState{append(state.transactionCommands, args), true, state.bytesGot, state.connectionId}, nil

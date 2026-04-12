@@ -139,8 +139,7 @@ func parseExpiryTime(unit string, amtStr string) (int, error) {
 	return int(amt) * multiplier, nil
 }
 
-func receiveRdb(conn io.ReadWriter) error {
-	r := bufio.NewReader(conn)
+func receiveRdb(r *bufio.Reader) error {
 	lb, err := r.ReadByte()
 	if err != nil {
 		return err
