@@ -187,6 +187,8 @@ func handleCommand(args []string, wr io.Writer, conn io.ReadWriter, state client
 	//replication
 	case "REPLCONF":
 		return state, handleReplconf(args[1:], conn, state), false
+	case "WAIT":
+		return state, handleWait(args[1:], wr, state), false
 
 	default:
 		return state, errors.New("Bad command"), false

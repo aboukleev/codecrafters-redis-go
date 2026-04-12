@@ -73,3 +73,7 @@ func handlePsync(args []string, wr io.Writer) error {
 	defer replicaConsMutex.Unlock()
 	return nil
 }
+
+func handleWait(args []string, wr io.Writer) error {
+	return marshalInt(0, wr)
+}
