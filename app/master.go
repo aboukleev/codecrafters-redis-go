@@ -75,5 +75,5 @@ func handlePsync(args []string, wr io.Writer) error {
 }
 
 func handleWait(args []string, wr io.Writer) error {
-	return marshalInt(0, wr)
+	return marshalInt(len(replicaCons), wr)
 }
