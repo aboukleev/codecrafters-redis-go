@@ -171,7 +171,7 @@ func handleCommand(args []string, wr io.Writer, conn io.ReadWriter, state client
 	case "INFO":
 		return state, handleInfo(args[1:], wr), false
 	case "PSYNC":
-		return state, handlePsync(args[1:], wr), false
+		return state, handlePsync(args[1:], conn), false
 
 	//transaction
 	case "MULTI":
