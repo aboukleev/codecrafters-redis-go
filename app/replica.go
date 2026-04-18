@@ -40,28 +40,36 @@ func startReplica(replicaArg string, replicaPort int) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Connected to master: ", masterHost, masterPort)
+	conId := "Replica con:" + masterConn.RemoteAddr().String() + "->" + masterConn.LocalAddr().String()
+	fmt.Printf("%s. Opened.", conId)
 
 	r := bufio.NewReader(masterConn)
+	err = handshakeWithMaster(r, masterConn, replicaPort, conId)
+	if err != nil {
+		return err
+	}
+	go handleConnectionAsReplica(r, masterConn)
+	return nil
+}
 
-	if _, err = sendRequest(r, masterConn, "PING"); err != nil {
+func handshakeWithMaster(r *bufio.Reader, masterConn net.Conn, replicaPort int, connId string) error {
+	fmt.Printf("%s. Handshake with master started.\n", connId)
+	if _, err := sendRequest(connId, r, masterConn, "PING"); err != nil {
 		return err
 	}
-	if _, err := sendRequest(r, masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
+	if _, err := sendRequest(connId, r, masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
 		return err
 	}
-	if _, err := sendRequest(r, masterConn, "REPLCONF", "capa", "psync2"); err != nil {
+	if _, err := sendRequest(connId, r, masterConn, "REPLCONF", "capa", "psync2"); err != nil {
 		return err
 	}
-	if _, err := sendRequest(r, masterConn, "PSYNC", "?", "-1"); err != nil {
+	if _, err := sendRequest(connId, r, masterConn, "PSYNC", "?", "-1"); err != nil {
 		return err
 	}
 	if err := receiveRdb(r); err != nil {
 		return err
 	}
-
-	go handleConnectionAsReplica(r, masterConn)
-
+	fmt.Printf("%s. Handshake with master finished.\n", connId)
 	return nil
 }
 
@@ -78,7 +86,8 @@ func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
 		readyLock.Unlock()
 
 		//replica does not repond to master
-		state, err = handleRequestAsReplica(state, r, conn, conn.RemoteAddr().String())
+		conId := "Replica conn: " + conn.RemoteAddr().String() + "->" + conn.LocalAddr().String()
+		state, err = handleRequestAsReplica(state, r, conn, conId)
 		if err == io.EOF {
 			return err
 		}
@@ -90,37 +99,41 @@ func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
 	}
 }
 
-func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, connectionId string) (clientState, error) {
-	state.conId = connectionId
+func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, conId string) (clientState, error) {
+
+	state.conId = conId
 	args, gotBytes, err := parse(r)
 	state.bytesGot += gotBytes
 
 	if err == io.EOF {
-		fmt.Printf("Replica connection: %s closed\n", connectionId)
+		fmt.Printf("%s. Closed.\n", conId)
 		return state, err
 	}
 
+	fmt.Printf("%s. Got request.\n", conId)
+
 	if err != nil {
-		fmt.Printf("Replica connection: %s. Bad args: %v\n", err, args)
+		fmt.Printf("%s. Error parsing request: %v\n.", err, args)
 		if err := marshalError(err, wr); err != nil {
 			return state, err
 		}
 		return state, nil
 	}
 
-	fmt.Printf("Replica connection: %s. Args: %v\n. Bytes got: %d\n", connectionId, args, state.bytesGot)
+	fmt.Printf("%s. Processing request: %v. Bytes:%d.\n", conId, args, gotBytes)
 
 	s, err, stateChanged := handleCommandAsReplica(args, wr, state)
 	resendCommandToReplicas(args, stateChanged, state)
 	state = s
 
 	if err != nil {
-		fmt.Printf("Replica connection: %s. Error processing command: %v\n", connectionId, err)
+		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
 		if err := marshalError(err, wr); err != nil {
 			return state, err
 		}
 	}
 
+	fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
 	return state, nil
 }
 

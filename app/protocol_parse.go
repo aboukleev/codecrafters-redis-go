@@ -155,7 +155,6 @@ func receiveRdb(r *bufio.Reader) error {
 	if err != nil {
 		return err
 	}
-	println("Rdb legnth ", ln)
 	rdb := make([]byte, ln)
 	if n, err := io.ReadFull(r, rdb); n < ln {
 		return fmt.Errorf("Read less than declared RDB length: %d insteadd of %d", n, ln)

@@ -11,40 +11,40 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
-var replicaCons []io.ReadWriter
+type replicaConnection struct {
+	replicaAddress string
+	replConnection net.Conn
+}
+
+var replicaCons []replicaConnection
+
 var replicaConsMutex sync.Mutex
-var replicaLock sync.Mutex
-var sentBytes atomic.Int64
 
 func handleConnectionAsMaster(conn net.Conn) (err error) {
-	conId := conn.RemoteAddr().String() + "->" + conn.LocalAddr().String()
-	fmt.Printf("Master con: %s. Opened\n", conId)
+	conId := "Master conn: " + conn.RemoteAddr().String() + "->" + conn.LocalAddr().String()
+	fmt.Printf("%s. Opened\n", conId)
 	defer func() {
 		conn.Close()
-		fmt.Printf("Master con: %s. Closed\n", conId)
+		fmt.Printf("%s. Closed\n", conId)
 	}()
 
 	state := clientState{}
 	r := bufio.NewReader(conn)
 	for {
 
-		replicaLock.Lock()
-		replicaLock.Unlock()
-
 		state, err = handleRequestAsMaster(state, r, conn, conId)
 		if err != nil {
-			fmt.Printf("Master con: %s. Error processing requests: %v.\n", conId, err)
+			fmt.Printf("%s. Error processing requests: %v.\n", conId, err)
 			return err
 		}
 	}
 }
 
-func handleRequestAsMaster(st clientState, r *bufio.Reader, wr io.ReadWriter, conId string) (clientState, error) {
-	fmt.Printf("Master con: %s. Got request.\n", conId)
+func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId string) (clientState, error) {
+
 	st.conId = conId
 	args, gotBytes, err := parse(r)
 
@@ -52,8 +52,10 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr io.ReadWriter, co
 		return st, err
 	}
 
+	fmt.Printf("%s. Got request.\n", conId)
+
 	if err != nil {
-		fmt.Printf("Master con: %s. Error parsing request: %v.\n", conId, err)
+		fmt.Printf("%s. Error parsing request: %v.\n", conId, err)
 		if err := marshalError(err, wr); err != nil {
 			return st, err
 		}
@@ -62,11 +64,11 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr io.ReadWriter, co
 
 	st.bytesGot += gotBytes
 
-	fmt.Printf("Master con: %s. Processing request: %v. In trans: %v. Bytes:%d.\n", conId, args, st.inTrans, gotBytes)
+	fmt.Printf("%s. Processing request: %v. In trans: %v. Bytes:%d.\n", conId, args, st.inTrans, gotBytes)
 	if st.inTrans {
 		st, err = handleTransaction(args, wr, st)
 		if err != nil {
-			fmt.Printf("Master con: %s. Error processing trans: %v\n", conId, err)
+			fmt.Printf("%s. Error processing trans: %v\n", conId, err)
 			if err := marshalError(err, wr); err != nil {
 				return st, err
 			}
@@ -79,30 +81,32 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr io.ReadWriter, co
 	st = s
 
 	if err != nil {
-		fmt.Printf("Master con: %s. Request: %v. Error processing: %v.\n", conId, args, err)
+		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
 		if err := marshalError(err, wr); err != nil {
 			return st, err
 		}
 	}
 
-	fmt.Printf("Master con: %s. Request: %v. Processed.\n", conId, args)
+	fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
 	return st, nil
 }
 
 func resendCommandToReplicas(args []string, stateChanged bool, st clientState) {
 	if stateChanged {
-		fmt.Printf("Master con: %s. State changed. Replicating.\n", st.conId)
-		toRemove := make([]io.ReadWriter, 0)
+		fmt.Printf("%s. State changed. Replicating.\n", st.conId)
+		toRemove := make([]replicaConnection, 0)
 		for _, r := range replicaCons {
-			err := marshalArrayOfBulkStrings(args, r)
+			err := marshalArrayOfBulkStrings(args, r.replConnection)
 			if err != nil {
-				fmt.Printf("Master con: %s. Error replicating: %v\n", st.conId, err.Error())
+				fmt.Printf("%s. Error  replicating to  %v\n. Error: %v. Replica will be removed.\n", st.conId, r, err.Error())
 				toRemove = append(toRemove, r)
+			} else {
+				fmt.Printf("%s. Replicated to %v\n", st.conId, r)
 			}
 		}
 		if len(toRemove) > 0 {
 			replicaConsMutex.Lock()
-			newReplicaCons := make([]io.ReadWriter, 0)
+			newReplicaCons := make([]replicaConnection, 0)
 			for _, r := range replicaCons {
 				toLeave := !slices.Contains(toRemove, r)
 				if toLeave {
@@ -115,7 +119,7 @@ func resendCommandToReplicas(args []string, stateChanged bool, st clientState) {
 	}
 }
 
-func handleCommandAsMaster(args []string, wr io.ReadWriter, state clientState) (clientState, error, bool) {
+func handleCommandAsMaster(args []string, wr net.Conn, state clientState) (clientState, error, bool) {
 	cmd := strings.ToUpper(args[0])
 
 	switch cmd {
@@ -176,7 +180,7 @@ func handleCommandAsMaster(args []string, wr io.ReadWriter, state clientState) (
 	case "REPLCONF":
 		return state, handleReplconfAsMaster(args[1:], wr), false
 	case "WAIT":
-		return state, handleWait(args[1:], wr), false
+		return state, handleWait(state, args[1:], wr), false
 
 	default:
 		return state, errors.New("Bad command"), false
@@ -184,7 +188,7 @@ func handleCommandAsMaster(args []string, wr io.ReadWriter, state clientState) (
 
 }
 
-func handleWait(args []string, wr io.Writer) error {
+func handleWait(st clientState, args []string, wr io.Writer) error {
 	if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
 		return err
 	}
@@ -202,10 +206,13 @@ func handleWait(args []string, wr io.Writer) error {
 	defer close(ch)
 	stopch := make(chan string)
 	for i := range replicaCons {
-		go awaitReplica(replicaCons[i], ch, stopch, endTime)
+		go awaitReplica(st.conId, replicaCons[i].replicaAddress, ch, stopch, endTime)
 	}
 	ct := 0
 	timeout := time.After(time.Duration(waitMillis) * time.Millisecond)
+	fmt.Printf("%s. Starting waiting for replicas till. %v\n", st.conId, time.Now())
+
+Out:
 	for {
 		if ct >= maxReplicas {
 			break
@@ -214,20 +221,36 @@ func handleWait(args []string, wr io.Writer) error {
 		case <-ch:
 			ct++
 		case <-timeout:
+			fmt.Printf("%s. Timeout waiting for replicas. %v\n", st.conId, time.Now())
 			close(stopch)
-			break
+			break Out
 		}
 	}
 	return marshalInt(ct, wr)
 }
 
-func awaitReplica(conn io.ReadWriter, ch chan string, stopch chan string, endTime time.Time) {
+func awaitReplica(conId string, address string, ch chan string, stopch chan string, endTime time.Time) {
+
+	fmt.Printf("%s. Waiting for replica %s", conId, address)
+	replicaConn, err := net.Dial("tcp", address)
+	if err != nil {
+		fmt.Printf("%s. Error connecting replica %s", conId, address)
+		return
+	}
+	defer replicaConn.Close()
+	r := bufio.NewReader(replicaConn)
+
 	for {
-		if _, ok := <-stopch; !ok {
-			break
+		select {
+		case _, ok := <-stopch:
+			if !ok {
+				return
+			}
+		default:
 		}
 
-		res, err := sendRequest(bufio.NewReader(conn), conn, "REPLCONF", "GET", "*")
+		res, err := sendRequest(conId, r, replicaConn, "REPLCONF", "GETACK", "*")
+
 		if err != nil {
 			fmt.Printf("Error requesting replica %v \n", err)
 			break
@@ -249,7 +272,6 @@ func awaitReplica(conn io.ReadWriter, ch chan string, stopch chan string, endTim
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-
 }
 
 func handlePsync(args []string, con io.ReadWriter, state clientState) error {
@@ -262,17 +284,26 @@ func handlePsync(args []string, con io.ReadWriter, state clientState) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Master conn: %s. Sending rdb to replica\n", state.conId)
+	fmt.Printf("%s. Sending rdb to replica\n", state.conId)
 	if err := marshalRdb(rdb, con); err != nil {
 		return err
 	}
-	fmt.Printf("Master conn: %s. Sent rdb to replica\n", state.conId)
-	replicaConsMutex.Lock()
-	replicaCons = append(replicaCons, con)
-	defer replicaConsMutex.Unlock()
+	fmt.Printf("%s. Sent rdb to replica\n", state.conId)
+
 	return nil
 }
 
-func handleReplconfAsMaster(args []string, wr io.Writer) error {
-	return marshalSimpleString("OK", wr)
+func handleReplconfAsMaster(args []string, conn net.Conn) error {
+	if args[0] == "listening-port" {
+		if err := validateNumOfArgs(args, "REPLCONF", "listening-port", "<port>"); err != nil {
+			return err
+		}
+		if tcpAdr, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
+			rc := replicaConnection{tcpAdr.IP.String() + ":" + args[1], conn}
+			replicaConsMutex.Lock()
+			replicaCons = append(replicaCons, rc)
+			replicaConsMutex.Unlock()
+		}
+	}
+	return marshalSimpleString("OK", conn)
 }

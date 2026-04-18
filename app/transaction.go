@@ -4,11 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 )
 
-func handleTransaction(args []string, wr io.ReadWriter, state clientState) (clientState, error) {
+func handleTransaction(args []string, wr net.Conn, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":

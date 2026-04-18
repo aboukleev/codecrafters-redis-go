@@ -24,7 +24,7 @@ func main() {
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {
-		fmt.Println("Failed to start connection ", err)
+		fmt.Printf("Failed to start connection %v \n", err)
 		os.Exit(1)
 	}
 	defer l.Close()
@@ -32,7 +32,7 @@ func main() {
 
 	if replicaFlag != nil && *replicaFlag != "" {
 		if err := startReplica(*replicaFlag, *portArg); err != nil {
-			fmt.Println("Error starting replica", err.Error())
+			fmt.Printf("Error starting replica %v", err)
 		}
 	}
 
@@ -47,11 +47,9 @@ func main() {
 
 }
 
-func sendRequest(r *bufio.Reader, wr io.Writer, request ...string) ([]string, error) {
-	replicaLock.Lock()
-	defer replicaLock.Unlock()
+func sendRequest(connId string, r *bufio.Reader, wr io.Writer, request ...string) ([]string, error) {
 
-	fmt.Println("Request: ", fmt.Sprintf("%v", request))
+	fmt.Printf("%s. Sent request: %v\n", connId, request)
 	if err := marshalArrayOfBulkStrings(request, wr); err != nil {
 		return nil, err
 	}
@@ -59,6 +57,6 @@ func sendRequest(r *bufio.Reader, wr io.Writer, request ...string) ([]string, er
 	if err != nil {
 		return nil, err
 	}
-	fmt.Println("Response: ", fmt.Sprintf("%v", resp))
+	fmt.Printf("%s. Got response: %v\n", connId, resp)
 	return resp, err
 }
