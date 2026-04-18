@@ -9,7 +9,12 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 )
+
+var masterHost string
+var masterPort int
+var readyLock sync.Mutex
 
 type nullWriter struct {
 }
@@ -17,51 +22,47 @@ type nullWriter struct {
 func (nullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func startReplica(replicaArg string, replicaPort int) error {
-	if replicaArg != "" {
 
-		readyLock.Lock()
-		defer readyLock.Unlock()
+	readyLock.Lock()
+	defer readyLock.Unlock()
 
-		hp := strings.Split(replicaArg, " ")
-		if len(hp) < 2 {
-			return errors.New("Cannot parse host port in --replicaof flag")
-		}
-		masterHost = hp[0]
-		mp, err := strconv.Atoi(hp[1])
-		if err != nil {
-			return err
-		}
-		masterPort = mp
-		masterConn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
-		if err != nil {
-			return err
-		}
-		fmt.Println("Connected to master: ", masterHost, masterPort)
-
-		r := bufio.NewReader(masterConn)
-
-		if _, err = sendRequest(r, masterConn, "PING"); err != nil {
-			return err
-		}
-		if _, err := sendRequest(r, masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
-			return err
-		}
-		if _, err := sendRequest(r, masterConn, "REPLCONF", "capa", "psync2"); err != nil {
-			return err
-		}
-		if _, err := sendRequest(r, masterConn, "PSYNC", "?", "-1"); err != nil {
-			return err
-		}
-		if err := receiveRdb(r); err != nil {
-			return err
-		}
-
-		go handleConnectionAsReplica(r, masterConn)
-
-		return nil
-	} else {
-		return nil
+	hp := strings.Split(replicaArg, " ")
+	if len(hp) < 2 {
+		return errors.New("Cannot parse host port in --replicaof flag")
 	}
+	masterHost = hp[0]
+	mp, err := strconv.Atoi(hp[1])
+	if err != nil {
+		return err
+	}
+	masterPort = mp
+	masterConn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
+	if err != nil {
+		return err
+	}
+	fmt.Println("Connected to master: ", masterHost, masterPort)
+
+	r := bufio.NewReader(masterConn)
+
+	if _, err = sendRequest(r, masterConn, "PING"); err != nil {
+		return err
+	}
+	if _, err := sendRequest(r, masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
+		return err
+	}
+	if _, err := sendRequest(r, masterConn, "REPLCONF", "capa", "psync2"); err != nil {
+		return err
+	}
+	if _, err := sendRequest(r, masterConn, "PSYNC", "?", "-1"); err != nil {
+		return err
+	}
+	if err := receiveRdb(r); err != nil {
+		return err
+	}
+
+	go handleConnectionAsReplica(r, masterConn)
+
+	return nil
 }
 
 func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
@@ -77,7 +78,7 @@ func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
 		readyLock.Unlock()
 
 		//replica does not repond to master
-		state, err = handleRequest(state, r, nullWriter{}, conn, conn.RemoteAddr().String())
+		state, err = handleRequestAsReplica(state, r, conn, conn.RemoteAddr().String())
 		if err == io.EOF {
 			return err
 		}
@@ -86,5 +87,87 @@ func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
 			return err
 		}
 
+	}
+}
+
+func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, connectionId string) (clientState, error) {
+	state.conId = connectionId
+	args, gotBytes, err := parse(r)
+	state.bytesGot += gotBytes
+
+	if err == io.EOF {
+		fmt.Printf("Replica connection: %s closed\n", connectionId)
+		return state, err
+	}
+
+	if err != nil {
+		fmt.Printf("Replica connection: %s. Bad args: %v\n", err, args)
+		if err := marshalError(err, wr); err != nil {
+			return state, err
+		}
+		return state, nil
+	}
+
+	fmt.Printf("Replica connection: %s. Args: %v\n. Bytes got: %d\n", connectionId, args, state.bytesGot)
+
+	s, err, stateChanged := handleCommandAsReplica(args, wr, state)
+	resendCommandToReplicas(args, stateChanged, state)
+	state = s
+
+	if err != nil {
+		fmt.Printf("Replica connection: %s. Error processing command: %v\n", connectionId, err)
+		if err := marshalError(err, wr); err != nil {
+			return state, err
+		}
+	}
+
+	return state, nil
+}
+
+// bool - state changed
+func handleCommandAsReplica(args []string, masterConn io.Writer, state clientState) (clientState, error, bool) {
+	cmd := strings.ToUpper(args[0])
+	//drop responses for most of commands from master
+	wr := nullWriter{}
+
+	switch cmd {
+	//single_value
+	case "SET":
+		return state, handleSet(args[1:], wr), true
+	case "INCR":
+		return state, handleIncr(args[1:], wr), true
+
+	//stream
+	case "XADD":
+		return state, handleXadd(args[1:], wr), true
+
+	//list
+	case "RPUSH":
+		return state, handleRpush(args[1:], wr), true
+	case "LPUSH":
+		return state, handleLpush(args[1:], wr), true
+	case "LPOP":
+		return state, handlLpop(args[1:], wr), true
+	case "BLPOP":
+		return state, handlBlpop(args[1:], wr), true
+
+	//replication
+	case "REPLCONF":
+		return state, handleReplconfAsReplica(args[1:], masterConn, state), false
+
+	default:
+		//just drop
+		return state, nil, false
+	}
+
+}
+
+func handleReplconfAsReplica(args []string, wr io.Writer, state clientState) error {
+	if args[0] == "GETACK" && args[1] == "*" {
+		//replconf is 37 bytes
+		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot - 37)}, wr)
+	} else {
+		//just drop
+		return nil
 	}
 }

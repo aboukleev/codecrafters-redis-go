@@ -8,19 +8,19 @@ import (
 	"strings"
 )
 
-func handleTransaction(args []string, wr io.Writer, conn io.ReadWriter, state clientState) (clientState, error) {
+func handleTransaction(args []string, wr io.ReadWriter, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
 	switch cmd {
 	case "MULTI":
-		return clientState{nil, true, state.bytesGot, state.connectionId}, nil
+		return clientState{nil, true, state.bytesGot, state.conId}, nil
 	case "EXEC":
 		println("Executing transaction")
 		if err := marshalArray(len(state.transactionCommands), wr); err != nil {
 			return clientState{}, err
 		}
 		for _, c := range state.transactionCommands {
-			_, err, stateChanged := handleCommand(c, wr, conn, state)
-			resendCommandToReplicas(c, stateChanged)
+			_, err, stateChanged := handleCommandAsMaster(c, wr, state)
+			resendCommandToReplicas(c, stateChanged, state)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
 				if err := marshalError(err, wr); err != nil {
@@ -41,13 +41,13 @@ func handleTransaction(args []string, wr io.Writer, conn io.ReadWriter, state cl
 		if err := marshalSimpleString("QUEUED", wr); err != nil {
 			return clientState{}, err
 		}
-		return clientState{append(state.transactionCommands, args), true, state.bytesGot, state.connectionId}, nil
+		return clientState{append(state.transactionCommands, args), true, state.bytesGot, state.conId}, nil
 	}
 }
 
 func handleMulti(args []string, wr io.Writer, state clientState) (clientState, error) {
 	println("Started transaction")
-	return clientState{nil, true, state.bytesGot, state.connectionId}, marshalSimpleString("OK", wr)
+	return clientState{nil, true, state.bytesGot, state.conId}, marshalSimpleString("OK", wr)
 }
 
 func handleExec(args []string, wr io.Writer, state clientState) (clientState, error) {
@@ -55,9 +55,9 @@ func handleExec(args []string, wr io.Writer, state clientState) (clientState, er
 }
 
 func handleDiscard(args []string, wr io.Writer, state clientState) (clientState, error) {
-	if !state.inTransaction {
+	if !state.inTrans {
 		return state, errors.New("DISCARD without MULTI")
 	} else {
-		return clientState{nil, false, state.bytesGot, state.connectionId}, marshalEmptyArray(wr)
+		return clientState{nil, false, state.bytesGot, state.conId}, marshalEmptyArray(wr)
 	}
 }
