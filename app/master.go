@@ -178,7 +178,7 @@ func handleCommandAsMaster(args []string, wr net.Conn, state clientState) (clien
 
 	//replication
 	case "REPLCONF":
-		return state, handleReplconfAsMaster(args[1:], wr), false
+		return state, handleReplconf(args[1:], wr, state), false
 	case "WAIT":
 		return state, handleWait(state, args[1:], wr), false
 
@@ -231,10 +231,10 @@ Out:
 
 func awaitReplica(conId string, address string, ch chan string, stopch chan string, endTime time.Time) {
 
-	fmt.Printf("%s. Waiting for replica %s", conId, address)
+	fmt.Printf("%s. Waiting for replica %s\n", conId, address)
 	replicaConn, err := net.Dial("tcp", address)
 	if err != nil {
-		fmt.Printf("%s. Error connecting replica %s", conId, address)
+		fmt.Printf("%s. Error connecting replica %s\r. Error: %v\n", conId, address, err)
 		return
 	}
 	defer replicaConn.Close()
@@ -293,7 +293,7 @@ func handlePsync(args []string, con io.ReadWriter, state clientState) error {
 	return nil
 }
 
-func handleReplconfAsMaster(args []string, conn net.Conn) error {
+func handleReplconf(args []string, conn net.Conn, state clientState) error {
 	if args[0] == "listening-port" {
 		if err := validateNumOfArgs(args, "REPLCONF", "listening-port", "<port>"); err != nil {
 			return err
@@ -305,5 +305,10 @@ func handleReplconfAsMaster(args []string, conn net.Conn) error {
 			replicaConsMutex.Unlock()
 		}
 	}
+	if args[0] == "GETACK" && args[1] == "*" {
+		//replconf is 37 bytes
+		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot - 37)}, conn)
+	}
+
 	return marshalSimpleString("OK", conn)
 }

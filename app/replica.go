@@ -99,7 +99,7 @@ func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
 	}
 }
 
-func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, conId string) (clientState, error) {
+func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, conId string) (clientState, error) {
 
 	state.conId = conId
 	args, gotBytes, err := parse(r)
@@ -114,7 +114,7 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, co
 
 	if err != nil {
 		fmt.Printf("%s. Error parsing request: %v\n.", err, args)
-		if err := marshalError(err, wr); err != nil {
+		if err := marshalError(err, conn); err != nil {
 			return state, err
 		}
 		return state, nil
@@ -122,13 +122,13 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, co
 
 	fmt.Printf("%s. Processing request: %v. Bytes:%d.\n", conId, args, gotBytes)
 
-	s, err, stateChanged := handleCommandAsReplica(args, wr, state)
+	s, err, stateChanged := handleCommandAsReplica(args, conn, state)
 	resendCommandToReplicas(args, stateChanged, state)
 	state = s
 
 	if err != nil {
 		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
-		if err := marshalError(err, wr); err != nil {
+		if err := marshalError(err, conn); err != nil {
 			return state, err
 		}
 	}
@@ -138,7 +138,7 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, wr io.Writer, co
 }
 
 // bool - state changed
-func handleCommandAsReplica(args []string, masterConn io.Writer, state clientState) (clientState, error, bool) {
+func handleCommandAsReplica(args []string, masterConn net.Conn, state clientState) (clientState, error, bool) {
 	cmd := strings.ToUpper(args[0])
 	//drop responses for most of commands from master
 	wr := nullWriter{}
@@ -166,21 +166,11 @@ func handleCommandAsReplica(args []string, masterConn io.Writer, state clientSta
 
 	//replication
 	case "REPLCONF":
-		return state, handleReplconfAsReplica(args[1:], masterConn, state), false
+		return state, handleReplconf(args[1:], masterConn, state), false
 
 	default:
 		//just drop
 		return state, nil, false
 	}
 
-}
-
-func handleReplconfAsReplica(args []string, wr io.Writer, state clientState) error {
-	if args[0] == "GETACK" && args[1] == "*" {
-		//replconf is 37 bytes
-		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot - 37)}, wr)
-	} else {
-		//just drop
-		return nil
-	}
 }
