@@ -265,7 +265,7 @@ func awaitReplica(conId string, replica replicaConnection, ch chan string, stopc
 		default:
 		}
 
-		replica.replConnection.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		replica.replConnection.SetReadDeadline(time.Now().Add(1000 * time.Millisecond))
 		res, err := sendRequest(conId, r, replica.replConnection, "REPLCONF", "GETACK", "*")
 
 		if ne, ok := err.(net.Error); ok && ne.Timeout() {
