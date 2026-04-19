@@ -17,10 +17,10 @@ import (
 type replicaConnection struct {
 	replicaAddress string
 	replConnection net.Conn
+	replLock       *sync.Mutex
 }
 
 var replicaCons []replicaConnection
-var replicaLock sync.Mutex
 var replicaConsMutex sync.Mutex
 
 func handleConnectionAsMaster(conn net.Conn) (err error) {
@@ -33,22 +33,39 @@ func handleConnectionAsMaster(conn net.Conn) (err error) {
 
 	state := clientState{}
 	r := bufio.NewReader(conn)
+
+	var replicaLock *sync.Mutex
+	defer func() {
+		if replicaLock != nil {
+			replicaLock.Unlock()
+		}
+	}()
+
 	for {
+		for i := range replicaCons {
+			if replicaCons[i].replConnection.RemoteAddr().String() == conn.RemoteAddr().String() {
+				replicaLock = replicaCons[i].replLock
+			}
+		}
+		if replicaLock != nil {
+			replicaLock.Lock()
+		}
 		state, err = handleRequestAsMaster(state, r, conn, conId)
 		if err != nil {
 			fmt.Printf("%s. Error processing requests: %v.\n", conId, err)
 			return err
 		}
+		if replicaLock != nil {
+			replicaLock.Unlock()
+		}
 	}
 }
 
 func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId string) (clientState, error) {
-	replicaLock.Lock()
 
 	wr.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	st.conId = conId
 	args, gotBytes, err := parse(r)
-	replicaLock.Unlock()
 
 	if ne, ok := err.(net.Error); ok && ne.Timeout() {
 		return st, nil
@@ -232,6 +249,8 @@ Out:
 }
 
 func awaitReplica(conId string, replica replicaConnection, ch chan string, stopch chan string, endTime time.Time) {
+	replica.replLock.Lock()
+	defer replica.replLock.Unlock()
 
 	fmt.Printf("%s. Waiting for replica %s\n", conId, replica.replicaAddress)
 	r := bufio.NewReader(replica.replConnection)
@@ -246,10 +265,8 @@ func awaitReplica(conId string, replica replicaConnection, ch chan string, stopc
 		default:
 		}
 
-		replicaLock.Lock()
-		replica.replConnection.SetReadDeadline(time.Now().Add(1000 * time.Millisecond))
+		replica.replConnection.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 		res, err := sendRequest(conId, r, replica.replConnection, "REPLCONF", "GETACK", "*")
-		replicaLock.Unlock()
 
 		if ne, ok := err.(net.Error); ok && ne.Timeout() {
 			continue
@@ -302,7 +319,7 @@ func handleReplconf(args []string, conn net.Conn, state clientState) error {
 			return err
 		}
 		if tcp, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
-			rc := replicaConnection{tcp.IP.String() + ":" + args[1], conn}
+			rc := replicaConnection{tcp.IP.String() + ":" + args[1], conn, &sync.Mutex{}}
 			replicaConsMutex.Lock()
 			replicaCons = append(replicaCons, rc)
 			fmt.Printf("%s. Added replica: %v\n", state.conId, rc)
