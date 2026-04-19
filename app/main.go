@@ -28,6 +28,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer l.Close()
+
 	fmt.Println("Listening on ", l.Addr().String())
 
 	if replicaFlag != nil && *replicaFlag != "" {
@@ -49,10 +50,10 @@ func main() {
 
 func sendRequest(connId string, r *bufio.Reader, wr io.Writer, request ...string) ([]string, error) {
 
-	fmt.Printf("%s. Sent request: %v\n", connId, request)
 	if err := marshalArrayOfBulkStrings(request, wr); err != nil {
 		return nil, err
 	}
+	fmt.Printf("%s. Sent request: %v\n", connId, request)
 	resp, _, err := parse(r)
 	if err != nil {
 		return nil, err

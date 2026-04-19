@@ -20,7 +20,7 @@ type replicaConnection struct {
 }
 
 var replicaCons []replicaConnection
-
+var replicaLock sync.Mutex
 var replicaConsMutex sync.Mutex
 
 func handleConnectionAsMaster(conn net.Conn) (err error) {
@@ -34,7 +34,6 @@ func handleConnectionAsMaster(conn net.Conn) (err error) {
 	state := clientState{}
 	r := bufio.NewReader(conn)
 	for {
-
 		state, err = handleRequestAsMaster(state, r, conn, conId)
 		if err != nil {
 			fmt.Printf("%s. Error processing requests: %v.\n", conId, err)
@@ -44,15 +43,20 @@ func handleConnectionAsMaster(conn net.Conn) (err error) {
 }
 
 func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId string) (clientState, error) {
+	replicaLock.Lock()
 
+	wr.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	st.conId = conId
 	args, gotBytes, err := parse(r)
+	replicaLock.Unlock()
+
+	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		return st, nil
+	}
 
 	if err == io.EOF {
 		return st, err
 	}
-
-	fmt.Printf("%s. Got request.\n", conId)
 
 	if err != nil {
 		fmt.Printf("%s. Error parsing request: %v.\n", conId, err)
@@ -61,8 +65,6 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId s
 		}
 		return st, nil
 	}
-
-	st.bytesGot += gotBytes
 
 	fmt.Printf("%s. Processing request: %v. In trans: %v. Bytes:%d.\n", conId, args, st.inTrans, gotBytes)
 	if st.inTrans {
@@ -77,17 +79,18 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId s
 	}
 
 	s, err, stateChanged := handleCommandAsMaster(args, wr, st)
-	resendCommandToReplicas(args, stateChanged, s)
 	st = s
-
 	if err != nil {
 		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
 		if err := marshalError(err, wr); err != nil {
 			return st, err
 		}
+	} else {
+		fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
+		st.bytesGot += gotBytes
+		resendCommandToReplicas(args, stateChanged, s)
 	}
 
-	fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
 	return st, nil
 }
 
@@ -203,10 +206,9 @@ func handleWait(st clientState, args []string, wr io.Writer) error {
 	endTime := time.Now().Add(time.Duration(waitMillis) * time.Millisecond)
 
 	ch := make(chan string)
-	defer close(ch)
 	stopch := make(chan string)
 	for i := range replicaCons {
-		go awaitReplica(st.conId, replicaCons[i].replicaAddress, ch, stopch, endTime)
+		go awaitReplica(st.conId, replicaCons[i], ch, stopch, endTime)
 	}
 	ct := 0
 	timeout := time.After(time.Duration(waitMillis) * time.Millisecond)
@@ -229,18 +231,13 @@ Out:
 	return marshalInt(ct, wr)
 }
 
-func awaitReplica(conId string, address string, ch chan string, stopch chan string, endTime time.Time) {
+func awaitReplica(conId string, replica replicaConnection, ch chan string, stopch chan string, endTime time.Time) {
 
-	fmt.Printf("%s. Waiting for replica %s\n", conId, address)
-	replicaConn, err := net.Dial("tcp", address)
-	if err != nil {
-		fmt.Printf("%s. Error connecting replica %s\r. Error: %v\n", conId, address, err)
-		return
-	}
-	defer replicaConn.Close()
-	r := bufio.NewReader(replicaConn)
+	fmt.Printf("%s. Waiting for replica %s\n", conId, replica.replicaAddress)
+	r := bufio.NewReader(replica.replConnection)
 
 	for {
+
 		select {
 		case _, ok := <-stopch:
 			if !ok {
@@ -249,8 +246,14 @@ func awaitReplica(conId string, address string, ch chan string, stopch chan stri
 		default:
 		}
 
-		res, err := sendRequest(conId, r, replicaConn, "REPLCONF", "GETACK", "*")
+		replicaLock.Lock()
+		replica.replConnection.SetReadDeadline(time.Now().Add(1000 * time.Millisecond))
+		res, err := sendRequest(conId, r, replica.replConnection, "REPLCONF", "GETACK", "*")
+		replicaLock.Unlock()
 
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			continue
+		}
 		if err != nil {
 			fmt.Printf("Error requesting replica %v \n", err)
 			break
@@ -260,7 +263,7 @@ func awaitReplica(conId string, address string, ch chan string, stopch chan stri
 			fmt.Printf("Replica response error%v \n", err)
 			break
 		}
-		if gotBytes >= 100 {
+		if gotBytes >= 0 {
 			select {
 			case ch <- "got":
 			default:
@@ -298,16 +301,17 @@ func handleReplconf(args []string, conn net.Conn, state clientState) error {
 		if err := validateNumOfArgs(args, "REPLCONF", "listening-port", "<port>"); err != nil {
 			return err
 		}
-		if tcpAdr, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
-			rc := replicaConnection{tcpAdr.IP.String() + ":" + args[1], conn}
+		if tcp, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
+			rc := replicaConnection{tcp.IP.String() + ":" + args[1], conn}
 			replicaConsMutex.Lock()
 			replicaCons = append(replicaCons, rc)
+			fmt.Printf("%s. Added replica: %v\n", state.conId, rc)
 			replicaConsMutex.Unlock()
 		}
 	}
 	if args[0] == "GETACK" && args[1] == "*" {
 		//replconf is 37 bytes
-		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(state.bytesGot - 37)}, conn)
+		return marshalArrayOfBulkStrings([]string{"REPLCONF", "ACK", strconv.Itoa(replicaState.bytesGot)}, conn)
 	}
 
 	return marshalSimpleString("OK", conn)

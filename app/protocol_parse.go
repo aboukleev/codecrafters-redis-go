@@ -19,8 +19,10 @@ func parse(r *bufio.Reader) ([]string, int, error) {
 		return parseArrayOfBulkStrings(r)
 	case '+':
 		return parseSimpleString(r)
+	case '-':
+		return parseSimpleString(r)
 	default:
-		return nil, 0, errors.New("Unsupported type")
+		return nil, 0, errors.New("Unsupported type beginning with symbol: " + string(b))
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 var masterHost string
 var masterPort int
 var readyLock sync.Mutex
+var replicaState clientState
 
 type nullWriter struct {
 }
@@ -80,14 +81,13 @@ func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
 		fmt.Fprintf(os.Stdout, "Connection to master closed: %s", conn.RemoteAddr().String())
 	}()
 
-	state := clientState{}
 	for {
 		readyLock.Lock()
 		readyLock.Unlock()
 
 		//replica does not repond to master
 		conId := "Replica conn: " + conn.RemoteAddr().String() + "->" + conn.LocalAddr().String()
-		state, err = handleRequestAsReplica(state, r, conn, conId)
+		replicaState, err = handleRequestAsReplica(replicaState, r, conn, conId)
 		if err == io.EOF {
 			return err
 		}
@@ -103,7 +103,6 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, c
 
 	state.conId = conId
 	args, gotBytes, err := parse(r)
-	state.bytesGot += gotBytes
 
 	if err == io.EOF {
 		fmt.Printf("%s. Closed.\n", conId)
@@ -123,7 +122,6 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, c
 	fmt.Printf("%s. Processing request: %v. Bytes:%d.\n", conId, args, gotBytes)
 
 	s, err, stateChanged := handleCommandAsReplica(args, conn, state)
-	resendCommandToReplicas(args, stateChanged, state)
 	state = s
 
 	if err != nil {
@@ -131,9 +129,12 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, c
 		if err := marshalError(err, conn); err != nil {
 			return state, err
 		}
+	} else {
+		state.bytesGot += gotBytes
+		fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
+		resendCommandToReplicas(args, stateChanged, state)
 	}
 
-	fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
 	return state, nil
 }
 
