@@ -24,30 +24,30 @@ func storeList(key string, list []string) {
 	store(key, list, "list")
 }
 
-func handleRpush(args []string, wr io.Writer) error {
+func handleRpush(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "RPUSH", "list_name", "element1..."); err != nil {
-		return err
+		return 0, err
 	}
 	key := args[0]
 	value := args[1:]
 	list, err := getListFromStorage(key)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	list = append(list, value...)
 	storeList(key, list)
 	return marshalInt(len(list), wr)
 }
 
-func handleLpush(args []string, wr io.Writer) error {
+func handleLpush(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "LPUSH", "list_name", "element1..."); err != nil {
-		return err
+		return 0, err
 	}
 	key := args[0]
 	value := args[1:]
 	list, err := getListFromStorage(key)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	prepend := make([]string, len(value))
 	for i := range value {
@@ -58,25 +58,25 @@ func handleLpush(args []string, wr io.Writer) error {
 	return marshalInt(len(list), wr)
 }
 
-func handlLlen(args []string, wr io.Writer) error {
+func handlLlen(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "LLEN", "list_name"); err != nil {
-		return err
+		return 0, err
 	}
 	list, err := getListFromStorage(args[0])
 	if err != nil {
-		return err
+		return 0, err
 	}
 	return marshalInt(len(list), wr)
 }
 
-func handlLpop(args []string, wr io.Writer) error {
+func handlLpop(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "LPOP", "list_name"); err != nil {
-		return err
+		return 0, err
 	}
 	key := args[0]
 	list, err := getListFromStorage(key)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if len(list) == 0 {
 		return marshalNilBulkString(wr)
@@ -85,7 +85,7 @@ func handlLpop(args []string, wr io.Writer) error {
 	if len(args) > 1 {
 		end, err := strconv.Atoi(args[1])
 		if err != nil {
-			return err
+			return 0, err
 		}
 		end = min(len(list), end)
 		end = max(0, end)
@@ -98,16 +98,16 @@ func handlLpop(args []string, wr io.Writer) error {
 
 }
 
-func handlBlpop(args []string, wr io.Writer) error {
+func handlBlpop(args []string, wr io.Writer) (int, error) {
 
 	if err := validateNumOfArgs(args, "BLPOP", "list_name", "timeout_secs"); err != nil {
-		return err
+		return 0, err
 	}
 
 	key := args[0]
 	timeout, err := strconv.ParseFloat(args[1], 64)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if timeout == 0 {
 		timeout = 1000000
@@ -116,7 +116,7 @@ func handlBlpop(args []string, wr io.Writer) error {
 	for {
 		list, err := getListFromStorage(key)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if len(list) == 0 {
 			if blockOnKey(key).wait(expiry) {
@@ -131,24 +131,24 @@ func handlBlpop(args []string, wr io.Writer) error {
 
 }
 
-func handlLrange(args []string, wr io.Writer) error {
+func handlLrange(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "LRANGE", "list_name", "start<0-based>", "stop<inclusive>"); err != nil {
-		return err
+		return 0, err
 	}
 
 	start, err := strconv.Atoi(args[1])
 	if err != nil {
-		return err
+		return 0, err
 	}
 	end, err := strconv.Atoi(args[2])
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	key := args[0]
 	list, err := getListFromStorage(key)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if start < 0 {
 		start = max(0, len(list)+start)

@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-func handleSet(args []string, wr io.Writer) error {
+func handleSet(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "SET", "key", "value"); err != nil {
-		return err
+		return 0, err
 	}
 	key := args[0]
 	val := args[1]
@@ -19,7 +19,7 @@ func handleSet(args []string, wr io.Writer) error {
 	if len(args) == 4 {
 		expiry, err := parseExpiryTime(args[2], args[3])
 		if err != nil {
-			return err
+			return 0, err
 		}
 		storeWithExpiry(key, val, "string", time.Now().Add(time.Duration(expiry*int(time.Millisecond))))
 	}
@@ -27,9 +27,9 @@ func handleSet(args []string, wr io.Writer) error {
 	return marshalSimpleString("OK", wr)
 }
 
-func handleGet(args []string, wr io.Writer) error {
+func handleGet(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "GET", "key"); err != nil {
-		return err
+		return 0, err
 	}
 	key := args[0]
 	val, ok := getFromStorage(key, "string")
@@ -40,15 +40,15 @@ func handleGet(args []string, wr io.Writer) error {
 	}
 }
 
-func handleIncr(args []string, wr io.Writer) error {
+func handleIncr(args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "INC", "key"); err != nil {
-		return err
+		return 0, err
 	}
 	key := args[0]
 	newVal, err := computeAndStore(key, increment)
 	println("NEW VAL: ", newVal)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	return marshalStringAsInt(newVal, wr)
 }

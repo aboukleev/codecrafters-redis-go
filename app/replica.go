@@ -113,7 +113,7 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, c
 
 	if err != nil {
 		fmt.Printf("%s. Error parsing request: %v\n.", err, args)
-		if err := marshalError(err, conn); err != nil {
+		if _, err := marshalError(err, conn); err != nil {
 			return state, err
 		}
 		return state, nil
@@ -126,7 +126,7 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, c
 
 	if err != nil {
 		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
-		if err := marshalError(err, conn); err != nil {
+		if _, err := marshalError(err, conn); err != nil {
 			return state, err
 		}
 	} else {

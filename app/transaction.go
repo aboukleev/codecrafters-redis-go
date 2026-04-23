@@ -16,7 +16,7 @@ func handleTransaction(args []string, wr net.Conn, state clientState) (clientSta
 		return clientState{nil, true, state.bytesGot, state.conId}, nil
 	case "EXEC":
 		println("Executing transaction")
-		if err := marshalArray(len(state.transactionCommands), wr); err != nil {
+		if _, err := marshalArray(len(state.transactionCommands), wr); err != nil {
 			return clientState{}, err
 		}
 		for _, c := range state.transactionCommands {
@@ -24,7 +24,7 @@ func handleTransaction(args []string, wr net.Conn, state clientState) (clientSta
 			resendCommandToReplicas(c, stateChanged, state)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error processing command: %v\n", err)
-				if err := marshalError(err, wr); err != nil {
+				if _, err := marshalError(err, wr); err != nil {
 					return clientState{}, err
 				}
 				continue
@@ -33,13 +33,13 @@ func handleTransaction(args []string, wr net.Conn, state clientState) (clientSta
 		return clientState{}, nil
 	case "DISCARD":
 		println("Discrarded transaction")
-		if err := marshalSimpleString("OK", wr); err != nil {
+		if _, err := marshalSimpleString("OK", wr); err != nil {
 			return clientState{}, err
 		}
 		return clientState{}, nil
 	default:
 		println("Queued command")
-		if err := marshalSimpleString("QUEUED", wr); err != nil {
+		if _, err := marshalSimpleString("QUEUED", wr); err != nil {
 			return clientState{}, err
 		}
 		return clientState{append(state.transactionCommands, args), true, state.bytesGot, state.conId}, nil

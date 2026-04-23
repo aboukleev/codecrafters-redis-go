@@ -50,7 +50,7 @@ func main() {
 
 func sendRequest(connId string, r *bufio.Reader, wr io.Writer, request ...string) ([]string, error) {
 
-	if err := marshalArrayOfBulkStrings(request, wr); err != nil {
+	if _, err := marshalArrayOfBulkStrings(request, wr); err != nil {
 		return nil, err
 	}
 	fmt.Printf("%s. Sent request: %v\n", connId, request)

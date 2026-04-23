@@ -77,7 +77,7 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId s
 
 	if err != nil {
 		fmt.Printf("%s. Error parsing request: %v.\n", conId, err)
-		if err := marshalError(err, wr); err != nil {
+		if _, err := marshalError(err, wr); err != nil {
 			return st, err
 		}
 		return st, nil
@@ -88,7 +88,7 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId s
 		st, err = handleTransaction(args, wr, st)
 		if err != nil {
 			fmt.Printf("%s. Error processing trans: %v\n", conId, err)
-			if err := marshalError(err, wr); err != nil {
+			if _, err := marshalError(err, wr); err != nil {
 				return st, err
 			}
 		}
@@ -99,7 +99,7 @@ func handleRequestAsMaster(st clientState, r *bufio.Reader, wr net.Conn, conId s
 	st = s
 	if err != nil {
 		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
-		if err := marshalError(err, wr); err != nil {
+		if _, err := marshalError(err, wr); err != nil {
 			return st, err
 		}
 	} else {
@@ -116,7 +116,7 @@ func resendCommandToReplicas(args []string, stateChanged bool, st clientState) {
 		fmt.Printf("%s. State changed. Replicating.\n", st.conId)
 		toRemove := make([]replicaConnection, 0)
 		for _, r := range replicaCons {
-			err := marshalArrayOfBulkStrings(args, r.replConnection)
+			_, err := marshalArrayOfBulkStrings(args, r.replConnection)
 			if err != nil {
 				fmt.Printf("%s. Error  replicating to  %v\n. Error: %v. Replica will be removed.\n", st.conId, r, err.Error())
 				toRemove = append(toRemove, r)
@@ -208,17 +208,17 @@ func handleCommandAsMaster(args []string, wr net.Conn, state clientState) (clien
 
 }
 
-func handleWait(st clientState, args []string, wr io.Writer) error {
+func handleWait(st clientState, args []string, wr io.Writer) (int, error) {
 	if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
-		return err
+		return 0, err
 	}
 	maxReplicas, err := strconv.Atoi(args[0])
 	if err != nil {
-		return err
+		return 0, err
 	}
 	waitMillis, err := strconv.Atoi(args[1])
 	if err != nil {
-		return err
+		return 0, err
 	}
 	endTime := time.Now().Add(time.Duration(waitMillis) * time.Millisecond)
 
@@ -295,7 +295,7 @@ func awaitReplica(conId string, replica replicaConnection, ch chan string, stopc
 }
 
 func handlePsync(args []string, con io.ReadWriter, state clientState) error {
-	if err := marshalSimpleString("FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0", con); err != nil {
+	if _, err := marshalSimpleString("FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0", con); err != nil {
 		return err
 	}
 	rdb, err := hex.DecodeString("524544495330303131fa0972656469732d76657205372e32" +
@@ -305,7 +305,7 @@ func handlePsync(args []string, con io.ReadWriter, state clientState) error {
 		return err
 	}
 	fmt.Printf("%s. Sending rdb to replica\n", state.conId)
-	if err := marshalRdb(rdb, con); err != nil {
+	if _, err := marshalRdb(rdb, con); err != nil {
 		return err
 	}
 	fmt.Printf("%s. Sent rdb to replica\n", state.conId)
@@ -313,10 +313,10 @@ func handlePsync(args []string, con io.ReadWriter, state clientState) error {
 	return nil
 }
 
-func handleReplconf(args []string, conn net.Conn, state clientState) error {
+func handleReplconf(args []string, conn net.Conn, state clientState) (int, error) {
 	if args[0] == "listening-port" {
 		if err := validateNumOfArgs(args, "REPLCONF", "listening-port", "<port>"); err != nil {
-			return err
+			return 0, err
 		}
 		if tcp, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
 			rc := replicaConnection{tcp.IP.String() + ":" + args[1], conn, &sync.Mutex{}}
