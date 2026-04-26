@@ -144,7 +144,7 @@ func handleCommandAsMaster(args []string, wr net.Conn, state clientState) (clien
 
 	switch cmd {
 	//single_value
-	case "SET":
+	/* case "SET":
 		return state, handleSet(args[1:], wr), true
 	case "GET":
 		return state, handleGet(args[1:], wr), false
@@ -200,7 +200,7 @@ func handleCommandAsMaster(args []string, wr net.Conn, state clientState) (clien
 	case "REPLCONF":
 		return state, handleReplconf(args[1:], wr, state), false
 	case "WAIT":
-		return state, handleWait(state, args[1:], wr), false
+		return state, handleWait(state, args[1:], wr), false */
 
 	default:
 		return state, errors.New("Bad command"), false

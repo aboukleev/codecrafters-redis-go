@@ -2,59 +2,72 @@ package main
 
 import (
 	"errors"
-	"io"
 	"strconv"
 	"time"
 )
 
-func handleSet(args []string, wr io.Writer) (int, error) {
-	if err := validateNumOfArgs(args, "SET", "key", "value"); err != nil {
-		return 0, err
-	}
-	key := args[0]
-	val := args[1]
-	if len(args) == 2 {
-		store(key, val, "string")
-	}
-	if len(args) == 4 {
-		expiry, err := parseExpiryTime(args[2], args[3])
-		if err != nil {
-			return 0, err
+func init() {
+	set.register()
+	get.register()
+	incr.register()
+}
+
+var set = command{
+	name: "SET",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "SET", "key", "value"); err != nil {
+			return result{}, err
 		}
-		storeWithExpiry(key, val, "string", time.Now().Add(time.Duration(expiry*int(time.Millisecond))))
-	}
+		key := args[0]
+		val := args[1]
+		if len(args) == 2 {
+			store(key, val, "string")
+		}
+		if len(args) == 4 {
+			expiry, err := parseExpiryTime(args[2], args[3])
+			if err != nil {
+				return result{}, err
+			}
+			storeWithExpiry(key, val, "string", time.Now().Add(time.Duration(expiry*int(time.Millisecond))))
+		}
 
-	return marshalSimpleString("OK", wr)
-}
+		return result{msg{STRING_T, "OK", 0}, true}, nil
+	}}
 
-func handleGet(args []string, wr io.Writer) (int, error) {
-	if err := validateNumOfArgs(args, "GET", "key"); err != nil {
-		return 0, err
-	}
-	key := args[0]
-	val, ok := getFromStorage(key, "string")
-	if !ok {
-		return marshalNilBulkString(wr)
-	} else {
-		return marshalBulkString(val.(string), wr)
-	}
-}
+var get = command{
+	name: "GET",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "GET", "key"); err != nil {
+			return result{}, err
+		}
+		key := args[0]
+		val, ok := getFromStorage(key, "string")
+		if !ok {
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false}, nil
+		} else {
+			return result{msg{BULK_STRING_T, val.(string), 0}, false}, nil
+		}
+	}}
 
-func handleIncr(args []string, wr io.Writer) (int, error) {
-	if err := validateNumOfArgs(args, "INC", "key"); err != nil {
-		return 0, err
-	}
-	key := args[0]
-	newVal, err := computeAndStore(key, increment)
-	println("NEW VAL: ", newVal)
-	if err != nil {
-		return 0, err
-	}
-	return marshalStringAsInt(newVal, wr)
-}
+var incr = command{
+	name: "INCR",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "INCR", "key"); err != nil {
+			return result{}, err
+		}
+		key := args[0]
+		newVal, err := computeAndStore(key, increment)
+		if err != nil {
+			return result{}, err
+		}
+		i, _ := strconv.Atoi(newVal)
+		return result{msg{INT_T, i, 0}, true}, nil
+	}}
 
 func increment(v item) (string, error) {
-	println(v.valType, " ", v.val)
 	//key absent
 	if v.valType == "" {
 		return "1", nil

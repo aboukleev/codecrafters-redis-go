@@ -1,0 +1,47 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+)
+
+type state int
+
+const (
+	WAIT_REQUEST state = iota
+	WAIT_RESPONSE
+)
+
+type role int
+
+const (
+	CLI role = iota
+	REPLICA
+	MASTER
+	UNKNOWN
+)
+
+func (r role) String() string {
+	switch r {
+	case CLI:
+		return "CLI"
+	case REPLICA:
+		return "REPLICA"
+	case MASTER:
+		return "MASTER"
+	default:
+		return "UNKNOWN"
+	}
+}
+
+type client struct {
+	conn net.Conn
+	r    *bufio.Reader
+	state
+	role
+}
+
+func (c client) String() string {
+	return fmt.Sprintf("%v: %v->%v", c.role, c.conn.RemoteAddr(), c.conn.LocalAddr())
+}

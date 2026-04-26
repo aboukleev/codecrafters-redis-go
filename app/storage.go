@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"sync"
 	"time"
 )
@@ -17,6 +16,10 @@ type item struct {
 type block struct {
 	b   chan string
 	key string
+}
+
+func init() {
+	typeCmd.register()
 }
 
 var vals = make(map[string]item)
@@ -48,7 +51,7 @@ func store(key string, val any, typpe string) {
 	go wakeupBlocked(key)
 }
 
-func computeAndStore(key string, f func(item) (string,error)) (string, error) {
+func computeAndStore(key string, f func(item) (string, error)) (string, error) {
 	storageLock.Lock()
 	defer storageLock.Unlock()
 	newVal, err := f(vals[key])
@@ -127,14 +130,18 @@ func (b block) wait(timeout time.Time) bool {
 	return waked
 }
 
-func handleType(args []string, wr io.Writer) error {
-	if err := validateNumOfArgs(args, "TYPE", "key"); err != nil {
-		return err
-	}
-	val, ok := vals[args[0]]
-	if ok {
-		return marshalSimpleString(val.valType, wr)
-	} else {
-		return marshalSimpleString("none", wr)
-	}
+var typeCmd = command{
+	name: "TYPE",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "TYPE", "key"); err != nil {
+			return result{}, err
+		}
+		val, ok := vals[args[0]]
+		if ok {
+			return result{msg{STRING_T, val.valType, 0}, false}, nil
+		} else {
+			return result{msg{STRING_T, "none", 0}, false}, nil
+		}
+	},
 }

@@ -142,32 +142,32 @@ func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, c
 func handleCommandAsReplica(args []string, masterConn net.Conn, state clientState) (clientState, error, bool) {
 	cmd := strings.ToUpper(args[0])
 	//drop responses for most of commands from master
-	wr := nullWriter{}
+	//wr := nullWriter{}
 
 	switch cmd {
-	//single_value
-	case "SET":
-		return state, handleSet(args[1:], wr), true
-	case "INCR":
-		return state, handleIncr(args[1:], wr), true
+	/* 	//single_value
+	   	case "SET":
+	   		return state, handleSet(args[1:], wr), true
+	   	case "INCR":
+	   		return state, handleIncr(args[1:], wr), true
 
-	//stream
-	case "XADD":
-		return state, handleXadd(args[1:], wr), true
+	   	//stream
+	   	case "XADD":
+	   		return state, handleXadd(args[1:], wr), true
 
-	//list
-	case "RPUSH":
-		return state, handleRpush(args[1:], wr), true
-	case "LPUSH":
-		return state, handleLpush(args[1:], wr), true
-	case "LPOP":
-		return state, handlLpop(args[1:], wr), true
-	case "BLPOP":
-		return state, handlBlpop(args[1:], wr), true
+	   	//list
+	   	case "RPUSH":
+	   		return state, handleRpush(args[1:], wr), true
+	   	case "LPUSH":
+	   		return state, handleLpush(args[1:], wr), true
+	   	case "LPOP":
+	   		return state, handlLpop(args[1:], wr), true
+	   	case "BLPOP":
+	   		return state, handlBlpop(args[1:], wr), true
 
-	//replication
-	case "REPLCONF":
-		return state, handleReplconf(args[1:], masterConn, state), false
+	   	//replication
+	   	case "REPLCONF":
+	   		return state, handleReplconf(args[1:], masterConn, state), false */
 
 	default:
 		//just drop

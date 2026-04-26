@@ -48,7 +48,8 @@ func handleTransaction(args []string, wr net.Conn, state clientState) (clientSta
 
 func handleMulti(args []string, wr io.Writer, state clientState) (clientState, error) {
 	println("Started transaction")
-	return clientState{nil, true, state.bytesGot, state.conId}, marshalSimpleString("OK", wr)
+	_, err := marshalSimpleString("OK", wr)
+	return clientState{nil, true, state.bytesGot, state.conId}, err
 }
 
 func handleExec(args []string, wr io.Writer, state clientState) (clientState, error) {
@@ -59,6 +60,7 @@ func handleDiscard(args []string, wr io.Writer, state clientState) (clientState,
 	if !state.inTrans {
 		return state, errors.New("DISCARD without MULTI")
 	} else {
-		return clientState{nil, false, state.bytesGot, state.conId}, marshalEmptyArray(wr)
+		_, err := marshalEmptyArray(wr)
+		return clientState{nil, false, state.bytesGot, state.conId}, err
 	}
 }

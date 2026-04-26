@@ -26,6 +26,50 @@ func parse(r *bufio.Reader) ([]string, int, error) {
 	}
 }
 
+type msgType int
+
+const (
+	_ msgType = iota
+	ARR_STRING_T
+	NIL_ARRAY_T
+	STRING_T
+	BULK_STRING_T
+	NIL_BULK_STRING_T
+	INT_T
+	ARR_STREAM_T
+	ERROR_T
+	DO_NOT_MARSHAL_T
+)
+
+type msg struct {
+	msgType
+	val      any
+	lenBytes int
+}
+
+func parseMsg(r *bufio.Reader) (msg, error) {
+	b, err := r.ReadByte()
+	if err != nil {
+		return msg{}, err
+	}
+	switch b {
+	case '*':
+		args, n, err := parseArrayOfBulkStrings(r)
+		return msg{ARR_STRING_T, args, n}, err
+	case '+':
+		args, n, err := parseSimpleString(r)
+		return msg{STRING_T, args[0], n}, err
+	case '-':
+		args, n, err := parseSimpleString(r)
+		return msg{ERROR_T, errors.New(args[0]), n}, err
+	case '$':
+		args, n, err := parseBulkString(r)
+		return msg{BULK_STRING_T, args[0], n}, err
+	default:
+		return msg{}, errors.New("Unsupported type beginning with symbol: " + string(b))
+	}
+}
+
 func parseSimpleString(r *bufio.Reader) ([]string, int, error) {
 	str, err := readString(r)
 	if err != nil {

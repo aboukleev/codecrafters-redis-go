@@ -1,9 +1,35 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 )
+
+func marshal(m msg, wr io.Writer) (int, error) {
+	switch m.msgType {
+	case ARR_STRING_T:
+		return marshalArrayOfBulkStrings(m.val.([]string), wr)
+	case STRING_T:
+		return marshalSimpleString(m.val.(string), wr)
+	case BULK_STRING_T:
+		return marshalBulkString(m.val.(string), wr)
+	case NIL_BULK_STRING_T:
+		return marshalNilBulkString(wr)
+	case ERROR_T:
+		return marshalError(m.val.(error), wr)
+	case INT_T:
+		return marshalInt(m.val.(int), wr)
+	case NIL_ARRAY_T:
+		return marshalNilArray(wr)
+	case ARR_STREAM_T:
+		return marshalArrayOfStreamItems(m.val.([]storedStreamItem), wr)
+	case DO_NOT_MARSHAL_T:
+		return 0, nil
+	default:
+		return 0, errors.New("Cannot marshal this type of message")
+	}
+}
 
 func marshalArrayOfBulkStrings(arr []string, wr io.Writer) (int, error) {
 	n, err := marshalArray(len(arr), wr)
@@ -34,10 +60,6 @@ func marshalEmptyArray(wr io.Writer) (int, error) {
 
 func marshalInt(i int, wr io.Writer) (int, error) {
 	return writeFully(wr, fmt.Appendf(nil, ":%d\r\n", i))
-}
-
-func marshalStringAsInt(i string, wr io.Writer) (int, error) {
-	return writeFully(wr, fmt.Appendf(nil, ":%s\r\n", i))
 }
 
 func marshalNilBulkString(wr io.Writer) (int, error) {
@@ -74,6 +96,27 @@ func marshalRdb(rdb []byte, wr io.Writer) (int, error) {
 		return 0, err
 	}
 	return n + n1, err
+}
+
+func marshalArrayOfStreamItems(items []storedStreamItem, wr io.Writer) (int, error) {
+	if _, err := marshalArray(len(items), wr); err != nil {
+		return 0, err
+	}
+	for i := range items {
+		_, err := marshalArray(2, wr)
+		if err != nil {
+			return 0, err
+		}
+		_, err = marshalBulkString(idToStr(items[i]), wr)
+		if err != nil {
+			return 0, err
+		}
+		_, err = marshalArrayOfBulkStrings(items[i].vals, wr)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return 0, nil
 }
 
 // ensures full write

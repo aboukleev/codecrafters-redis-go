@@ -4,15 +4,26 @@ import (
 	"io"
 )
 
-func handlePing(wr io.Writer) (int, error) {
-	return marshalSimpleString("PONG", wr)
+func init() {
+	ping.register()
+	echo.register()
 }
 
-func handleEcho(args []string, wr io.Writer) (int, error) {
-	if err := validateNumOfArgs(args, "ECHO", "arg1"); err != nil {
-		return 0, err
-	}
-	return marshalBulkString(args[0], wr)
+var ping = command{
+	name: "PING",
+	handler: func(cl *client, m msg) (result, error) {
+		return result{msg{STRING_T, "PONG", 0}, false}, nil
+	},
+}
+
+var echo = command{
+	name: "ECHO",
+	handler: func(cl *client, m msg) (result, error) {
+		if err := validateNumOfArgs(m.val.([]string), "ECHO", "arg1"); err != nil {
+			return result{}, err
+		}
+		return result{msg{BULK_STRING_T, m.val.([]string)[1], 0}, false}, nil
+	},
 }
 
 func handleInfo(args []string, wr io.Writer) (int, error) {
