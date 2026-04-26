@@ -3,11 +3,16 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"strings"
 )
+
+func init() {
+	multi.register()
+	exec.register()
+	discard.register()
+}
 
 func handleTransaction(args []string, wr net.Conn, state clientState) (clientState, error) {
 	cmd := strings.ToUpper(args[0])
@@ -46,21 +51,37 @@ func handleTransaction(args []string, wr net.Conn, state clientState) (clientSta
 	}
 }
 
-func handleMulti(args []string, wr io.Writer, state clientState) (clientState, error) {
-	println("Started transaction")
-	_, err := marshalSimpleString("OK", wr)
-	return clientState{nil, true, state.bytesGot, state.conId}, err
+var multi = command{
+	name: "MULTI",
+	handler: func(cl *client, m msg) (result, error) {
+		cl.transaction.started = true
+		cl.transaction.queue = []msg{}
+		fmt.Printf("%v. Started transaction.\n", cl)
+		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+	},
 }
 
-func handleExec(args []string, wr io.Writer, state clientState) (clientState, error) {
-	return state, errors.New("EXEC without MULTI")
-}
+var exec = command{
+	name: "EXEC",
+	handler: func(cl *client, m msg) (result, error) {
+		if !cl.transaction.started {
+			return result{msg{ERROR_T, errors.New("EXEC without MULTI"), 0}, false, nil}, nil
+		} else {
+			fmt.Printf("%v. Executing transaction\n", cl)
+			res := result{msg{DO_NOT_MARSHAL_T, nil, 0}, false, cl.transaction.queue}
+			cl.transaction = transaction{}
+			return res, nil
+		}
+	}}
 
-func handleDiscard(args []string, wr io.Writer, state clientState) (clientState, error) {
-	if !state.inTrans {
-		return state, errors.New("DISCARD without MULTI")
-	} else {
-		_, err := marshalEmptyArray(wr)
-		return clientState{nil, false, state.bytesGot, state.conId}, err
-	}
-}
+var discard = command{
+	name: "DISCARD",
+	handler: func(cl *client, m msg) (result, error) {
+		if !cl.transaction.started {
+			return result{msg{ERROR_T, errors.New("DISCARD without MULTI"), 0}, false, nil}, nil
+		} else {
+			fmt.Printf("%v. Discarded transaction.\n", cl)
+			cl.transaction = transaction{}
+			return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+		}
+	}}

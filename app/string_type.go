@@ -32,7 +32,7 @@ var set = command{
 			storeWithExpiry(key, val, "string", time.Now().Add(time.Duration(expiry*int(time.Millisecond))))
 		}
 
-		return result{msg{STRING_T, "OK", 0}, true}, nil
+		return result{msg{STRING_T, "OK", 0}, true, nil}, nil
 	}}
 
 var get = command{
@@ -45,9 +45,9 @@ var get = command{
 		key := args[0]
 		val, ok := getFromStorage(key, "string")
 		if !ok {
-			return result{msg{NIL_BULK_STRING_T, nil, 0}, false}, nil
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
 		} else {
-			return result{msg{BULK_STRING_T, val.(string), 0}, false}, nil
+			return result{msg{BULK_STRING_T, val.(string), 0}, false, nil}, nil
 		}
 	}}
 
@@ -64,7 +64,7 @@ var incr = command{
 			return result{}, err
 		}
 		i, _ := strconv.Atoi(newVal)
-		return result{msg{INT_T, i, 0}, true}, nil
+		return result{msg{INT_T, i, 0}, true, nil}, nil
 	}}
 
 func increment(v item) (string, error) {

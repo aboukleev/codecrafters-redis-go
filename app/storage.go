@@ -139,9 +139,9 @@ var typeCmd = command{
 		}
 		val, ok := vals[args[0]]
 		if ok {
-			return result{msg{STRING_T, val.valType, 0}, false}, nil
+			return result{msg{STRING_T, val.valType, 0}, false, nil}, nil
 		} else {
-			return result{msg{STRING_T, "none", 0}, false}, nil
+			return result{msg{STRING_T, "none", 0}, false, nil}, nil
 		}
 	},
 }

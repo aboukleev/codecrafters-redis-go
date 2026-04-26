@@ -15,6 +15,7 @@ func handleConnection(conn net.Conn) {
 		bufio.NewReader(conn),
 		WAIT_REQUEST,
 		CLI,
+		transaction{},
 	}
 	defer func() {
 		conn.Close()
@@ -57,9 +58,22 @@ func handleRequest(m msg, cl *client) error {
 		return fmt.Errorf("Command %s not supported", name)
 	}
 
-	res, err := cmd.handler(cl, m)
+	var res result
+	var err error
+
+	if cl.transaction.started && name != "EXEC" {
+		cl.transaction.queue = append(cl.transaction.queue, m)
+		res = result{msg{STRING_T, "QUEUED", 0}, false, nil}
+	} else {
+		res, err = cmd.handler(cl, m)
+	}
+
 	if err != nil {
 		return err
+	}
+
+	if len(res.outCmds) > 0 {
+		res = handleOutCmds(res.outCmds, cl)
 	}
 
 	if _, err := marshal(res.outMsg, cl.conn); err != nil {
@@ -67,4 +81,21 @@ func handleRequest(m msg, cl *client) error {
 	}
 
 	return nil
+}
+
+func handleOutCmds(outCmds []msg, cl *client) result {
+	cmdResults := []msg{}
+	for _, outCmd := range outCmds {
+		name := strings.ToUpper(outCmd.val.([]string)[0])
+		cmd, ok := commands[name]
+		if ok {
+			res, err := cmd.handler(cl, outCmd)
+			if err != nil {
+				cmdResults = append(cmdResults, msg{ERROR_T, err, 0})
+			} else {
+				cmdResults = append(cmdResults, res.outMsg)
+			}
+		}
+	}
+	return result{msg{ARRAY_OF_MSG_T, cmdResults, 0}, true, nil}
 }

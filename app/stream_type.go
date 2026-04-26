@@ -41,7 +41,7 @@ var xadd = command{
 
 		item := storedStreamItem{timestamp, seq, args[2:]}
 		storeStream(key, item)
-		return result{msg{BULK_STRING_T, idToStr(item), 0}, true}, nil
+		return result{msg{BULK_STRING_T, idToStr(item), 0}, true, nil}, nil
 	}}
 
 func storeStream(key string, v storedStreamItem) {
@@ -164,14 +164,14 @@ var xrange = command{
 
 		s, ok := getFromStorage(key, "stream")
 		if !ok {
-			return result{msg{NIL_ARRAY_T, nil, 0}, false}, nil
+			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
 		}
 		items, ok := s.([]storedStreamItem)
 		if !ok {
 			return result{}, errors.New("Bad type in stream key")
 		}
 		if len(items) == 0 {
-			return result{msg{ARR_STRING_T, []string{}, 0}, false}, nil
+			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
 		}
 
 		start := 0
@@ -203,7 +203,7 @@ var xrange = command{
 			break
 		}
 
-		return result{msg{ARR_STREAM_T, items[start:min(end+1, len(items))], 0}, false}, nil
+		return result{msg{ARR_STREAM_T, items[start:min(end+1, len(items))], 0}, false, nil}, nil
 	}}
 
 var xread = command{
@@ -281,7 +281,7 @@ var xread = command{
 			}
 
 		}
-		return result{msg{DO_NOT_MARSHAL_T, nil, 0}, false}, nil
+		return result{msg{DO_NOT_MARSHAL_T, nil, 0}, false, nil}, nil
 	}}
 
 func handleBlockingXread(args []string, wr io.Writer) (result, error) {
@@ -314,7 +314,7 @@ func handleBlockingXread(args []string, wr io.Writer) (result, error) {
 		return result{}, err
 	}
 	if items == nil {
-		return result{msg{NIL_ARRAY_T, nil, 0}, false}, nil
+		return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
 	}
 	if _, err := marshalArray(1, wr); err != nil {
 		return result{}, err
@@ -325,7 +325,7 @@ func handleBlockingXread(args []string, wr io.Writer) (result, error) {
 	if _, err := marshalBulkString(key, wr); err != nil {
 		return result{}, err
 	}
-	return result{msg{ARR_STREAM_T, items, 0}, false}, nil
+	return result{msg{ARR_STREAM_T, items, 0}, false, nil}, nil
 
 }
 

@@ -39,6 +39,7 @@ const (
 	ARR_STREAM_T
 	ERROR_T
 	DO_NOT_MARSHAL_T
+	ARRAY_OF_MSG_T
 )
 
 type msg struct {

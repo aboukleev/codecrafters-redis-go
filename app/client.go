@@ -35,13 +35,20 @@ func (r role) String() string {
 	}
 }
 
+type transaction struct {
+	started bool
+	queue   []msg
+}
+
 type client struct {
 	conn net.Conn
 	r    *bufio.Reader
 	state
 	role
+	transaction
 }
 
 func (c client) String() string {
-	return fmt.Sprintf("%v: %v->%v", c.role, c.conn.RemoteAddr(), c.conn.LocalAddr())
+	return fmt.Sprintf("%v: %v->%v. Tr. %v:",
+		c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.transaction.started)
 }

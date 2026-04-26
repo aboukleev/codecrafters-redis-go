@@ -30,7 +30,7 @@ var rpush = command{
 		}
 		list = append(list, value...)
 		storeList(key, list)
-		return result{msg{INT_T, len(list), 0}, true}, nil
+		return result{msg{INT_T, len(list), 0}, true, nil}, nil
 	},
 }
 
@@ -53,7 +53,7 @@ var lpush = command{
 		}
 		list = append(prepend, list...)
 		storeList(key, list)
-		return result{msg{INT_T, len(list), 0}, true}, nil
+		return result{msg{INT_T, len(list), 0}, true, nil}, nil
 	}}
 
 var llen = command{
@@ -67,7 +67,7 @@ var llen = command{
 		if err != nil {
 			return result{}, err
 		}
-		return result{msg{INT_T, len(list), 0}, false}, nil
+		return result{msg{INT_T, len(list), 0}, false, nil}, nil
 	}}
 
 var lpop = command{
@@ -83,7 +83,7 @@ var lpop = command{
 			return result{}, err
 		}
 		if len(list) == 0 {
-			return result{msg{NIL_BULK_STRING_T, nil, 0}, true}, nil
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, true, nil}, nil
 		}
 
 		if len(args) > 1 {
@@ -94,10 +94,10 @@ var lpop = command{
 			end = min(len(list), end)
 			end = max(0, end)
 			storeList(key, list[end:])
-			return result{msg{ARR_STRING_T, list[0:end], 0}, true}, nil
+			return result{msg{ARR_STRING_T, list[0:end], 0}, true, nil}, nil
 		} else {
 			storeList(key, list[1:])
-			return result{msg{BULK_STRING_T, list[0], 0}, true}, nil
+			return result{msg{BULK_STRING_T, list[0], 0}, true, nil}, nil
 		}
 
 	}}
@@ -128,11 +128,11 @@ var blpop = command{
 				if blockOnKey(key).wait(expiry) {
 					continue
 				} else {
-					return result{msg{NIL_ARRAY_T, nil, 0}, true}, nil
+					return result{msg{NIL_ARRAY_T, nil, 0}, true, nil}, nil
 				}
 			}
 			storeList(key, list[1:])
-			return result{msg{ARR_STRING_T, []string{key, list[0]}, 0}, true}, nil
+			return result{msg{ARR_STRING_T, []string{key, list[0]}, 0}, true, nil}, nil
 		}
 
 	}}
@@ -175,7 +175,7 @@ var lrange = command{
 			end = len(list) - 1
 		}
 
-		return result{msg{ARR_STRING_T, list[start : end+1], 0}, false}, nil
+		return result{msg{ARR_STRING_T, list[start : end+1], 0}, false, nil}, nil
 	}}
 
 func getListFromStorage(key string) ([]string, error) {

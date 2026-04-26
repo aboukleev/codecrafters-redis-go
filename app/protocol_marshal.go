@@ -26,6 +26,8 @@ func marshal(m msg, wr io.Writer) (int, error) {
 		return marshalArrayOfStreamItems(m.val.([]storedStreamItem), wr)
 	case DO_NOT_MARSHAL_T:
 		return 0, nil
+	case ARRAY_OF_MSG_T:
+		return marshalArrayOfMsgs(m.val.([]msg), wr)
 	default:
 		return 0, errors.New("Cannot marshal this type of message")
 	}
@@ -38,6 +40,21 @@ func marshalArrayOfBulkStrings(arr []string, wr io.Writer) (int, error) {
 	}
 	for i := range arr {
 		n1, err := marshalBulkString(arr[i], wr)
+		if err != nil {
+			return 0, err
+		}
+		n += n1
+	}
+	return n, nil
+}
+
+func marshalArrayOfMsgs(arr []msg, wr io.Writer) (int, error) {
+	n, err := marshalArray(len(arr), wr)
+	if err != nil {
+		return 0, err
+	}
+	for i := range arr {
+		n1, err := marshal(arr[i], wr)
 		if err != nil {
 			return 0, err
 		}

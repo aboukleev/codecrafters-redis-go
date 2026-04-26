@@ -12,7 +12,7 @@ func init() {
 var ping = command{
 	name: "PING",
 	handler: func(cl *client, m msg) (result, error) {
-		return result{msg{STRING_T, "PONG", 0}, false}, nil
+		return result{msg{STRING_T, "PONG", 0}, false, nil}, nil
 	},
 }
 
@@ -22,7 +22,7 @@ var echo = command{
 		if err := validateNumOfArgs(m.val.([]string), "ECHO", "arg1"); err != nil {
 			return result{}, err
 		}
-		return result{msg{BULK_STRING_T, m.val.([]string)[1], 0}, false}, nil
+		return result{msg{BULK_STRING_T, m.val.([]string)[1], 0}, false, nil}, nil
 	},
 }
 
