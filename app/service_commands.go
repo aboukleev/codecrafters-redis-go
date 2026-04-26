@@ -1,12 +1,9 @@
 package main
 
-import (
-	"io"
-)
-
 func init() {
 	ping.register()
 	echo.register()
+	info.register()
 }
 
 var ping = command{
@@ -26,14 +23,16 @@ var echo = command{
 	},
 }
 
-func handleInfo(args []string, wr io.Writer) (int, error) {
-	if masterHost == "" {
-		return marshalBulkString(
-			`role:master
+var info = command{
+	name: "INFO",
+	handler: func(cl *client, m msg) (result, error) {
+		if masterHost == "" {
+			return result{msg{BULK_STRING_T,
+				`role:master
 			master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb
-            master_repl_offset:0`, wr)
-	} else {
-		return marshalBulkString("role:slave", wr)
-	}
-
+            master_repl_offset:0`, 0}, false, nil}, nil
+		} else {
+			return result{msg{BULK_STRING_T, "role:slave", 0}, false, nil}, nil
+		}
+	},
 }

@@ -9,12 +9,12 @@ import (
 	"strings"
 )
 
-func handleConnection(conn net.Conn) {
+func handleConnection(conn net.Conn, rl role) {
 	cl := client{
 		conn,
 		bufio.NewReader(conn),
 		WAIT_REQUEST,
-		CLI,
+		rl,
 		transaction{},
 	}
 	defer func() {
@@ -61,41 +61,23 @@ func handleRequest(m msg, cl *client) error {
 	var res result
 	var err error
 
-	if cl.transaction.started && name != "EXEC" {
-		cl.transaction.queue = append(cl.transaction.queue, m)
-		res = result{msg{STRING_T, "QUEUED", 0}, false, nil}
+	if cl.transaction.inprogress {
+		res, err = cmd.transactionHandler(cl, m)
 	} else {
 		res, err = cmd.handler(cl, m)
 	}
 
-	if err != nil {
+	if err != nil && cl.role == CLI {
 		return err
 	}
 
-	if len(res.outCmds) > 0 {
-		res = handleOutCmds(res.outCmds, cl)
-	}
-
-	if _, err := marshal(res.outMsg, cl.conn); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func handleOutCmds(outCmds []msg, cl *client) result {
-	cmdResults := []msg{}
-	for _, outCmd := range outCmds {
-		name := strings.ToUpper(outCmd.val.([]string)[0])
-		cmd, ok := commands[name]
-		if ok {
-			res, err := cmd.handler(cl, outCmd)
-			if err != nil {
-				cmdResults = append(cmdResults, msg{ERROR_T, err, 0})
-			} else {
-				cmdResults = append(cmdResults, res.outMsg)
-			}
+	if cl.role == CLI {
+		if _, err := marshal(res.outMsg, cl.conn); err != nil {
+			return err
 		}
 	}
-	return result{msg{ARRAY_OF_MSG_T, cmdResults, 0}, true, nil}
+
+	resendCommandToReplicas(m, res, cl)
+
+	return nil
 }

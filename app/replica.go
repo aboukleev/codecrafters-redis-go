@@ -4,9 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,7 +47,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 	if err != nil {
 		return err
 	}
-	go handleConnectionAsReplica(r, masterConn)
+	go handleConnection(masterConn, MASTER)
 	return nil
 }
 
@@ -72,106 +70,4 @@ func handshakeWithMaster(r *bufio.Reader, masterConn net.Conn, replicaPort int, 
 	}
 	fmt.Printf("%s. Handshake with master finished.\n", connId)
 	return nil
-}
-
-func handleConnectionAsReplica(r *bufio.Reader, conn net.Conn) (err error) {
-
-	defer func() {
-		conn.Close()
-		fmt.Fprintf(os.Stdout, "Connection to master closed: %s", conn.RemoteAddr().String())
-	}()
-
-	for {
-		readyLock.Lock()
-		readyLock.Unlock()
-
-		//replica does not repond to master
-		conId := "Replica conn: " + conn.RemoteAddr().String() + "->" + conn.LocalAddr().String()
-		replicaState, err = handleRequestAsReplica(replicaState, r, conn, conId)
-		if err == io.EOF {
-			return err
-		}
-		if err != nil {
-			fmt.Printf("Error on master request %v\n", err)
-			return err
-		}
-
-	}
-}
-
-func handleRequestAsReplica(state clientState, r *bufio.Reader, conn net.Conn, conId string) (clientState, error) {
-
-	state.conId = conId
-	args, gotBytes, err := parse(r)
-
-	if err == io.EOF {
-		fmt.Printf("%s. Closed.\n", conId)
-		return state, err
-	}
-
-	fmt.Printf("%s. Got request.\n", conId)
-
-	if err != nil {
-		fmt.Printf("%s. Error parsing request: %v\n.", err, args)
-		if _, err := marshalError(err, conn); err != nil {
-			return state, err
-		}
-		return state, nil
-	}
-
-	fmt.Printf("%s. Processing request: %v. Bytes:%d.\n", conId, args, gotBytes)
-
-	s, err, stateChanged := handleCommandAsReplica(args, conn, state)
-	state = s
-
-	if err != nil {
-		fmt.Printf("%s. Request: %v. Error processing: %v.\n", conId, args, err)
-		if _, err := marshalError(err, conn); err != nil {
-			return state, err
-		}
-	} else {
-		state.bytesGot += gotBytes
-		fmt.Printf("%s. Request: %v. Processed.\n", conId, args)
-		resendCommandToReplicas(args, stateChanged, state)
-	}
-
-	return state, nil
-}
-
-// bool - state changed
-func handleCommandAsReplica(args []string, masterConn net.Conn, state clientState) (clientState, error, bool) {
-	cmd := strings.ToUpper(args[0])
-	//drop responses for most of commands from master
-	//wr := nullWriter{}
-
-	switch cmd {
-	/* 	//single_value
-	   	case "SET":
-	   		return state, handleSet(args[1:], wr), true
-	   	case "INCR":
-	   		return state, handleIncr(args[1:], wr), true
-
-	   	//stream
-	   	case "XADD":
-	   		return state, handleXadd(args[1:], wr), true
-
-	   	//list
-	   	case "RPUSH":
-	   		return state, handleRpush(args[1:], wr), true
-	   	case "LPUSH":
-	   		return state, handleLpush(args[1:], wr), true
-	   	case "LPOP":
-	   		return state, handlLpop(args[1:], wr), true
-	   	case "BLPOP":
-	   		return state, handlBlpop(args[1:], wr), true
-
-	   	//replication
-	   	case "REPLCONF":
-	   		return state, handleReplconf(args[1:], masterConn, state), false */
-
-	default:
-		//just drop
-		return state, nil, false
-	}
-
 }

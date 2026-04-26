@@ -36,8 +36,8 @@ func (r role) String() string {
 }
 
 type transaction struct {
-	started bool
-	queue   []msg
+	inprogress bool
+	queue      []msg
 }
 
 type client struct {
@@ -50,5 +50,5 @@ type client struct {
 
 func (c client) String() string {
 	return fmt.Sprintf("%v: %v->%v. Tr. %v:",
-		c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.transaction.started)
+		c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.transaction.inprogress)
 }
