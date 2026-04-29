@@ -1,24 +1,15 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"strings"
 )
 
-func handleConnection(conn net.Conn, rl role) {
-	cl := client{
-		conn,
-		bufio.NewReader(conn),
-		WAIT_REQUEST,
-		rl,
-		transaction{},
-	}
+func handleConnection(cl *client) {
 	defer func() {
-		conn.Close()
+		cl.conn.Close()
 		fmt.Printf("%v. Closed\n", cl)
 	}()
 
@@ -29,18 +20,26 @@ func handleConnection(conn net.Conn, rl role) {
 		}
 		if err != nil {
 			fmt.Printf("%s. Parse error:%v\n", cl, err)
+
 			continue
 		}
 
-		if cl.state == WAIT_REQUEST {
-			err := handleRequest(m, &cl)
-			if err != nil {
-				fmt.Printf("%v. Error handling request: %v\n", cl, err)
-				if _, err := marshal(msg{ERROR_T, err, 0}, cl.conn); err != nil {
-					break
-				}
+		switch cl.state {
+		case WAIT_REQUEST:
+			err = handleRequest(m, cl)
+			cl.inBytes += m.lenBytes
+		case WAIT_RESPONSE:
+			cl.respChannel <- m
+		}
+
+		if err != nil {
+			cl.state = WAIT_REQUEST
+			fmt.Printf("%v. Error handling request: %v\n", cl, err)
+			if _, err := marshal(msg{ERROR_T, err, 0}, cl.conn); err != nil {
+				break
 			}
 		}
+
 	}
 }
 
@@ -71,7 +70,7 @@ func handleRequest(m msg, cl *client) error {
 		return err
 	}
 
-	if cl.role == CLI {
+	if cl.role != MASTER || name == "REPLCONF" {
 		if _, err := marshal(res.outMsg, cl.conn); err != nil {
 			return err
 		}

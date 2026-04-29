@@ -10,15 +10,8 @@ import (
 	"sync"
 )
 
-var masterHost string
-var masterPort int
 var readyLock sync.Mutex
-var replicaState clientState
-
-type nullWriter struct {
-}
-
-func (nullWriter) Write(p []byte) (int, error) { return len(p), nil }
+var masterCl *client
 
 func startReplica(replicaArg string, replicaPort int) error {
 
@@ -29,45 +22,55 @@ func startReplica(replicaArg string, replicaPort int) error {
 	if len(hp) < 2 {
 		return errors.New("Cannot parse host port in --replicaof flag")
 	}
-	masterHost = hp[0]
+	masterHost := hp[0]
 	mp, err := strconv.Atoi(hp[1])
 	if err != nil {
 		return err
 	}
-	masterPort = mp
+	masterPort := mp
 	masterConn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", masterHost, masterPort))
 	if err != nil {
 		return err
 	}
-	conId := "Replica con:" + masterConn.RemoteAddr().String() + "->" + masterConn.LocalAddr().String()
-	fmt.Printf("%s. Opened.", conId)
 
-	r := bufio.NewReader(masterConn)
-	err = handshakeWithMaster(r, masterConn, replicaPort, conId)
+	masterCl = &client{
+		masterConn,
+		bufio.NewReader(masterConn),
+		WAIT_REQUEST,
+		MASTER,
+		transaction{},
+		0,
+		0,
+		make(chan msg, 1),
+	}
+
+	fmt.Printf("%v. Opened.", masterCl)
+
+	err = handshakeWithMaster(masterCl, replicaPort)
 	if err != nil {
 		return err
 	}
-	go handleConnection(masterConn, MASTER)
+	go handleConnection(masterCl)
 	return nil
 }
 
-func handshakeWithMaster(r *bufio.Reader, masterConn net.Conn, replicaPort int, connId string) error {
-	fmt.Printf("%s. Handshake with master started.\n", connId)
-	if _, err := sendRequest(connId, r, masterConn, "PING"); err != nil {
+func handshakeWithMaster(cl *client, replicaPort int) error {
+	fmt.Printf("%s. Handshake with master started.\n", cl)
+	if _, err := sendRequest(cl, "PING"); err != nil {
 		return err
 	}
-	if _, err := sendRequest(connId, r, masterConn, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
+	if _, err := sendRequest(cl, "REPLCONF", "listening-port", strconv.Itoa(replicaPort)); err != nil {
 		return err
 	}
-	if _, err := sendRequest(connId, r, masterConn, "REPLCONF", "capa", "psync2"); err != nil {
+	if _, err := sendRequest(cl, "REPLCONF", "capa", "psync2"); err != nil {
 		return err
 	}
-	if _, err := sendRequest(connId, r, masterConn, "PSYNC", "?", "-1"); err != nil {
+	if _, err := sendRequest(cl, "PSYNC", "?", "-1"); err != nil {
 		return err
 	}
-	if err := receiveRdb(r); err != nil {
+	if err := receiveRdb(cl.r); err != nil {
 		return err
 	}
-	fmt.Printf("%s. Handshake with master finished.\n", connId)
+	fmt.Printf("%s. Handshake with master finished.\n", cl)
 	return nil
 }

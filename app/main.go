@@ -2,20 +2,14 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"strconv"
+	"time"
 )
-
-type clientState struct {
-	transactionCommands [][]string
-	inTrans             bool
-	bytesGot            int
-	conId               string
-}
 
 func main() {
 	portArg := flag.CommandLine.Int("port", 6379, "server port")
@@ -42,20 +36,47 @@ func main() {
 			fmt.Println("Error accepting connection: ", err.Error())
 			os.Exit(1)
 		}
-		go handleConnection(conn, CLI)
+		cl := &client{
+			conn,
+			bufio.NewReader(conn),
+			WAIT_REQUEST,
+			CLI,
+			transaction{},
+			0,
+			0,
+			make(chan msg, 1),
+		}
+		go handleConnection(cl)
 	}
 }
 
-func sendRequest(connId string, r *bufio.Reader, wr io.Writer, request ...string) ([]string, error) {
+func sendRequest(cl *client, request ...string) ([]string, error) {
 
-	if _, err := marshalArrayOfBulkStrings(request, wr); err != nil {
+	if _, err := marshalArrayOfBulkStrings(request, cl.conn); err != nil {
 		return nil, err
 	}
-	fmt.Printf("%s. Sent request: %v\n", connId, request)
-	resp, _, err := parse(r)
+	fmt.Printf("%v. Sent request: %v\n", cl, request)
+	resp, _, err := parse(cl.r)
 	if err != nil {
 		return nil, err
 	}
-	fmt.Printf("%s. Got response: %v\n", connId, resp)
+	fmt.Printf("%v. Got response: %v\n", cl, resp)
 	return resp, err
+}
+
+func sendRequestInterruptibly(cl *client, stopch chan string, request ...string) (msg, error) {
+	cl.state = WAIT_RESPONSE
+	if _, err := marshalArrayOfBulkStrings(request, cl.conn); err != nil {
+		return msg{}, err
+	}
+	fmt.Printf("%v. Sent request: %v\n", cl, request)
+	select {
+	case resp := <-cl.respChannel:
+		fmt.Printf("%v. Got response: %v\n", cl, resp)
+		return resp, nil
+	case <-stopch:
+		return msg{}, errors.New("Wait interrupted")
+	case <-time.After(60 * time.Second):
+		return msg{}, errors.New("Request timeout")
+	}
 }

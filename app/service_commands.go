@@ -26,7 +26,7 @@ var echo = command{
 var info = command{
 	name: "INFO",
 	handler: func(cl *client, m msg) (result, error) {
-		if masterHost == "" {
+		if masterCl == nil {
 			return result{msg{BULK_STRING_T,
 				`role:master
 			master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb

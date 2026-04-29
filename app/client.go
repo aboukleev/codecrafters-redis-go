@@ -46,6 +46,9 @@ type client struct {
 	state
 	role
 	transaction
+	inBytes     int
+	outBytes    int
+	respChannel chan msg
 }
 
 func (c client) String() string {
