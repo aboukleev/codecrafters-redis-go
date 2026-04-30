@@ -68,16 +68,17 @@ var wait = command{
 		if err != nil {
 			return result{}, err
 		}
-		endTime := time.Now().Add(time.Duration(waitMillis) * time.Millisecond)
+		d := time.Duration(waitMillis) * time.Millisecond
+		endTime := time.Now().Add(d)
+		timeout := time.After(d)
+		fmt.Printf("%v. Starting waiting for replicas till. %v\n", cl, endTime)
 
-		ch := make(chan string)
+		ch := make(chan string, len(replicaCons))
 		stopch := make(chan string)
 		for i := range replicaCons {
 			go awaitReplica(replicaCons[i], ch, stopch, endTime)
 		}
 		ct := 0
-		timeout := time.After(time.Duration(waitMillis) * time.Millisecond)
-		fmt.Printf("%v. Starting waiting for replicas till. %v\n", cl, time.Now())
 
 	Out:
 		for {
@@ -128,7 +129,7 @@ func awaitReplica(replica replicaConnection, ch chan string, stopch chan string,
 			}
 
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
