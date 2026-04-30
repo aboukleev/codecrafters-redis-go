@@ -68,9 +68,8 @@ var wait = command{
 		if err != nil {
 			return result{}, err
 		}
-		d := time.Duration(waitMillis) * time.Millisecond
-		endTime := time.Now().Add(d)
-		timeout := time.After(d)
+		endTime := time.Now().Add(time.Duration(waitMillis) * time.Millisecond)
+		timeout := time.After(time.Duration(waitMillis) * time.Millisecond)
 		fmt.Printf("%v. Starting waiting for replicas till. %v\n", cl, endTime)
 
 		ch := make(chan string, len(replicaCons))
