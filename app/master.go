@@ -70,7 +70,7 @@ var wait = command{
 		}
 		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
 		timeout := time.After(time.Duration(waitMillis * int(time.Millisecond)))
-		fmt.Printf("%v. Starting waiting. %v\n", cl, endTime)
+		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
 		ch := make(chan string, len(replicaCons))
 		stopch := make(chan string)
