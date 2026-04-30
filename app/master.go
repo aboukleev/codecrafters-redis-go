@@ -30,13 +30,14 @@ func resendCommandToReplicas(m msg, res result, cl *client) {
 	fmt.Printf("%s. State changed. Replicating.\n", cl)
 	toRemove := make([]replicaConnection, 0)
 	for _, r := range replicaCons {
-		_, err := marshalArrayOfBulkStrings(m.val.([]string), r.replCl.conn)
+		n, err := marshalArrayOfBulkStrings(m.val.([]string), r.replCl.conn)
 		if err != nil {
 			fmt.Printf("%v. Error  replicating to  %v\n. Error: %v. Replica will be removed.\n", cl, r.replCl, err.Error())
 			toRemove = append(toRemove, r)
 		} else {
 			fmt.Printf("%v. Replicated changes to %v\n", cl, r.replCl)
 		}
+		r.replCl.outBytes += n
 	}
 	if len(toRemove) > 0 {
 		replicaConsMutex.Lock()
@@ -114,7 +115,7 @@ func awaitReplica(replica replicaConnection, ch chan string, stopch chan string,
 				break
 			}
 			fmt.Printf("%v. Replica processed %d bytes.\n", replica.replCl, gotBytes)
-			if gotBytes >= 500 {
+			if gotBytes >= replica.replCl.outBytes {
 				select {
 				case ch <- "got":
 				default:

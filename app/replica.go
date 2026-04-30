@@ -7,16 +7,11 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"sync"
 )
 
-var readyLock sync.Mutex
 var masterCl *client
 
 func startReplica(replicaArg string, replicaPort int) error {
-
-	readyLock.Lock()
-	defer readyLock.Unlock()
 
 	hp := strings.Split(replicaArg, " ")
 	if len(hp) < 2 {
