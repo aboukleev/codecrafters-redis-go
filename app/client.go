@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"net"
-	"time"
 )
 
 type state int
@@ -53,7 +52,6 @@ type client struct {
 }
 
 func (c client) String() string {
-	return fmt.Sprintf("%20s. %v: %v->%v. Tr. %v:",
-		time.Now().Format("2006-01-02 15:04:05.000"),
-		c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.transaction.inprogress)
+	return fmt.Sprintf("%v: %v->%v. In: %d. Out:%d",
+		c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.inBytes, c.outBytes)
 }

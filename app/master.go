@@ -30,16 +30,14 @@ func resendCommandToReplicas(m msg, res result, cl *client) {
 	fmt.Printf("%s. State changed. Replicating.\n", cl)
 	toRemove := make([]replicaConnection, 0)
 	for _, r := range replicaCons {
-		r.replLock.Lock()
 		n, err := marshalArrayOfBulkStrings(m.val.([]string), r.replCl.conn)
-		r.replLock.Unlock()
 		if err != nil {
 			fmt.Printf("%v. Error  replicating to  %v\n. Error: %v. Replica will be removed.\n", cl, r.replCl, err.Error())
 			toRemove = append(toRemove, r)
 		} else {
-			fmt.Printf("%v. Replicated changes to %v\n", cl, r.replCl)
+			fmt.Printf("%v. Replicated changes to %v. %d bytes \n", cl, r.replCl, n)
 		}
-		r.replCl.outBytes += n
+		r.replCl.outBytes = r.replCl.outBytes + n
 	}
 	if len(toRemove) > 0 {
 		replicaConsMutex.Lock()
@@ -80,7 +78,7 @@ var wait = command{
 		}
 
 		ct := 0
-		for ct < maxReplicas || time.Now().Before(endTime) {
+		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
 				if ready {
@@ -98,24 +96,25 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 	fmt.Printf("%v. Waiting full sync for replica at %v\n", replica.replCl, time.Now())
 
 	for time.Now().Before(endTime) {
-
-		replica.replLock.Lock()
 		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		replica.replCl.state = WAIT_REQUEST
-		defer replica.replLock.Unlock()
 		if err != nil {
 			fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
 			readyChan <- false
+			return
 		}
 		if val, ok := res.val.([]string); ok {
 			gotBytes, err := strconv.Atoi(val[2])
 			if err != nil {
 				fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
 				readyChan <- false
+				return
 			}
-			if gotBytes >= replica.replCl.outBytes {
+			//replconf get * = 37 bytes
+			if gotBytes+37 >= replica.replCl.outBytes {
 				fmt.Printf("%v. Replica is fully synced.\n", replica.replCl)
 				readyChan <- true
+				return
 			}
 		} else {
 			fmt.Printf("%v. Bad response from replica %v.\n", replica.replCl, res.val)
@@ -165,7 +164,8 @@ var replconf = command{
 		}
 		if args[0] == "GETACK" && args[1] == "*" && cl.role == MASTER {
 			//replconf is 37 bytes
-			return result{msg{ARR_STRING_T, []string{"REPLCONF", "ACK", strconv.Itoa(cl.inBytes)}, 0}, false, nil}, nil
+			return result{msg{ARR_STRING_T, []string{"REPLCONF", "ACK", strconv.Itoa(cl.inBytes - 37)}, 0},
+				false, nil}, nil
 		}
 
 		return result{msg{STRING_T, "OK", 0}, false, nil}, nil

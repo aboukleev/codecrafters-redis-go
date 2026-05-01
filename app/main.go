@@ -65,9 +65,11 @@ func sendRequest(cl *client, request ...string) ([]string, error) {
 
 func sendRequestInterruptibly(cl *client, timeout time.Duration, request ...string) (msg, error) {
 	cl.state = WAIT_RESPONSE
-	if _, err := marshalArrayOfBulkStrings(request, cl.conn); err != nil {
+	n, err := marshalArrayOfBulkStrings(request, cl.conn)
+	if err != nil {
 		return msg{}, err
 	}
+	cl.outBytes += n
 	fmt.Printf("%v. Sent request: %v\n", cl, request)
 	var interr = time.After(timeout)
 	select {
@@ -75,6 +77,6 @@ func sendRequestInterruptibly(cl *client, timeout time.Duration, request ...stri
 		fmt.Printf("%v. Got response: %v\n", cl, resp)
 		return resp, nil
 	case t := <-interr:
-		return msg{}, fmt.Errorf("%v. Request timeout at : %v\n", cl, t)
+		return msg{}, fmt.Errorf("Request timeout at : %v\n", t)
 	}
 }

@@ -22,13 +22,13 @@ func handleConnection(cl *client) {
 			fmt.Printf("%s. Parse error:%v\n", cl, err)
 			continue
 		}
+		cl.inBytes += m.lenBytes
 
-		fmt.Printf("%v. State: %v. Message got: %v.\n", cl, cl.state, m)
+		fmt.Printf("%v. Message got: %v.\n", cl, m)
 
 		switch cl.state {
 		case WAIT_REQUEST:
 			err = handleRequest(m, cl)
-			cl.inBytes += m.lenBytes
 		case WAIT_RESPONSE:
 			cl.respChannel <- m
 		}
