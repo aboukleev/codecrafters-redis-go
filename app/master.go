@@ -83,6 +83,7 @@ var wait = command{
 		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
+				fmt.Printf("Got %v from channel at %v\n", ready, time.Now())
 				if ready {
 					ct++
 				}
@@ -114,9 +115,9 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 			}
 			//replconf get * = 37 bytes
 			if gotBytes+37 >= replica.replCl.outBytes {
-				fmt.Printf("%v. Replica is fully synced.\n", replica.replCl)
+				fmt.Printf("%v. Replica is fully synced at %v.\n", replica.replCl, time.Now())
 				readyChan <- true
-				fmt.Printf("%v. Sent to channel\n", replica.replCl)
+				fmt.Printf("%v. Sent to channel at %v\n", replica.replCl, time.Now())
 				return
 			}
 		} else {
