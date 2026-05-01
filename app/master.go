@@ -30,7 +30,9 @@ func resendCommandToReplicas(m msg, res result, cl *client) {
 	fmt.Printf("%s. State changed. Replicating.\n", cl)
 	toRemove := make([]replicaConnection, 0)
 	for _, r := range replicaCons {
+		r.replLock.Lock()
 		n, err := marshalArrayOfBulkStrings(m.val.([]string), r.replCl.conn)
+		r.replLock.Unlock()
 		if err != nil {
 			fmt.Printf("%v. Error  replicating to  %v\n. Error: %v. Replica will be removed.\n", cl, r.replCl, err.Error())
 			toRemove = append(toRemove, r)
@@ -94,8 +96,10 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error
 	fmt.Printf("%v. Waiting full sync for replica\n", replica.replCl)
 
 	for time.Now().Before(endTime) {
+		replica.replLock.Lock()
 		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		replica.replCl.state = WAIT_REQUEST
+		defer replica.replLock.Unlock()
 		if err != nil {
 			return false, err
 		}
