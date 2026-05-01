@@ -118,7 +118,7 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 				readyChan <- true
 			}
 		} else {
-			fmt.Printf("%v. Bad response from replica.\n", replica.replCl)
+			fmt.Printf("%v. Bad response from replica %v.\n", replica.replCl, res.val)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
