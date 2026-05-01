@@ -72,7 +72,7 @@ var wait = command{
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
-		readyChan := make(chan bool)
+		readyChan := make(chan bool, 10)
 		for i := range replicaCons {
 			go awaitReplicaSync(replicaCons[i], endTime, readyChan)
 		}
