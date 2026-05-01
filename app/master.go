@@ -80,7 +80,7 @@ var wait = command{
 		}
 
 		ct := 0
-		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
+		for ct < min(maxReplicas, len(replicaCons)) {
 			select {
 			case ready := <-readyChan:
 				fmt.Printf("Got %v from channel at %v\n", ready, time.Now())
