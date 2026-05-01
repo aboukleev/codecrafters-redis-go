@@ -72,7 +72,7 @@ var wait = command{
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
-		readyChan := make(chan bool, 10)
+		readyChan := make(chan bool)
 		for i := range replicaCons {
 			go awaitReplicaSync(replicaCons[i], endTime, readyChan)
 		}
@@ -84,10 +84,7 @@ var wait = command{
 				if ready {
 					ct++
 				}
-				fmt.Printf("Got %v from chan. Fully synced: %d. Max: %d\n",
-					ready, ct, min(maxReplicas, len(replicaCons)))
 			default:
-				fmt.Printf("Got nothing from channel.")
 			}
 		}
 
@@ -117,6 +114,7 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 			if gotBytes+37 >= replica.replCl.outBytes {
 				fmt.Printf("%v. Replica is fully synced.\n", replica.replCl)
 				readyChan <- true
+				fmt.Printf("Sent to channel\n")
 				return
 			}
 		} else {
