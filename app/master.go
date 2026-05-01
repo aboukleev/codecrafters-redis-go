@@ -114,7 +114,7 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 			if gotBytes+37 >= replica.replCl.outBytes {
 				fmt.Printf("%v. Replica is fully synced.\n", replica.replCl)
 				readyChan <- true
-				fmt.Printf("%v. Sent to channel\n")
+				fmt.Printf("%v. Sent to channel\n", replica.replCl)
 				return
 			}
 		} else {
