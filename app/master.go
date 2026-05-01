@@ -60,7 +60,7 @@ var wait = command{
 		if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
 			return result{}, err
 		}
-		maxReplicas, err := strconv.Atoi(args[0])
+		_, err := strconv.Atoi(args[0])
 		if err != nil {
 			return result{}, err
 		}
@@ -81,7 +81,7 @@ var wait = command{
 			if ready {
 				ct++
 			}
-			if ct >= maxReplicas || time.Now().After(endTime) {
+			if time.Now().After(endTime) {
 				break
 			}
 		}
@@ -95,6 +95,7 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error
 
 	for time.Now().Before(endTime) {
 		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
+		replica.replCl.state = WAIT_REQUEST
 		if err != nil {
 			return false, err
 		}
