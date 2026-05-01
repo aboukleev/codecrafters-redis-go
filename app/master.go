@@ -62,7 +62,7 @@ var wait = command{
 		if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
 			return result{}, err
 		}
-		_, err := strconv.Atoi(args[0])
+		maxReplicas, err := strconv.Atoi(args[0])
 		if err != nil {
 			return result{}, err
 		}
@@ -74,43 +74,48 @@ var wait = command{
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
-		ct := 0
+		readyChan := make(chan bool, len(replicaCons))
 		for i := range replicaCons {
-			ready, err := awaitReplicaSync(replicaCons[i], endTime)
-			if err != nil {
-				fmt.Printf("%v. Error waiting replica sync. %v\n", cl, err)
-			}
-			if ready {
-				ct++
-			}
-			if time.Now().After(endTime) {
-				break
+			go awaitReplicaSync(replicaCons[i], endTime, readyChan)
+		}
+
+		ct := 0
+		for ct < maxReplicas || time.Now().Before(endTime) {
+			select {
+			case ready := <-readyChan:
+				if ready {
+					ct++
+				}
+			default:
 			}
 		}
 
 		return result{msg{INT_T, ct, 0}, false, nil}, nil
 	}}
 
-func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error) {
+func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan chan bool) {
 
 	fmt.Printf("%v. Waiting full sync for replica at %v\n", replica.replCl, time.Now())
 
 	for time.Now().Before(endTime) {
+
 		replica.replLock.Lock()
 		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		replica.replCl.state = WAIT_REQUEST
 		defer replica.replLock.Unlock()
 		if err != nil {
-			return false, err
+			fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
+			readyChan <- false
 		}
 		if val, ok := res.val.([]string); ok {
 			gotBytes, err := strconv.Atoi(val[2])
 			if err != nil {
-				return false, err
+				fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
+				readyChan <- false
 			}
 			if gotBytes >= replica.replCl.outBytes {
 				fmt.Printf("%v. Replica is fully synced.\n", replica.replCl)
-				return true, nil
+				readyChan <- true
 			}
 		} else {
 			fmt.Printf("%v. Bad response from replica.\n", replica.replCl)
@@ -119,7 +124,7 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error
 	}
 
 	fmt.Printf("%v. Timeout waiting full sync replica\n", replica.replCl)
-	return false, nil
+	readyChan <- false
 }
 
 var psync = command{
