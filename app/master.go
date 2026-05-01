@@ -93,7 +93,7 @@ var wait = command{
 
 func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error) {
 
-	fmt.Printf("%v. Waiting full sync for replica\n", replica.replCl)
+	fmt.Printf("%v. Waiting full sync for replica at %v\n", replica.replCl, time.Now())
 
 	for time.Now().Before(endTime) {
 		replica.replLock.Lock()
