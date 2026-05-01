@@ -81,7 +81,7 @@ var wait = command{
 		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
-				fmt.Printf("Got from channel.")
+				fmt.Printf("Got from channel.\n")
 				if ready {
 					ct++
 				}
