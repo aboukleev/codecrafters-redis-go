@@ -81,7 +81,7 @@ var wait = command{
 			if ready {
 				ct++
 			}
-			if ct >= maxReplicas || time.Now().After(endTime) {
+			if time.Now().After(endTime) {
 				break
 			}
 		}
