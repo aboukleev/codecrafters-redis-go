@@ -87,6 +87,7 @@ var wait = command{
 				fmt.Printf("Got %v from chan. Fully synced: %d. Max: %d\n",
 					ready, ct, min(maxReplicas, len(replicaCons)))
 			default:
+				fmt.Printf("Got nothing from channel.")
 			}
 		}
 
