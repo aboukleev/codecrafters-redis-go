@@ -68,7 +68,9 @@ var wait = command{
 		if err != nil {
 			return result{}, err
 		}
-		endTime := time.Now().Add(time.Duration(2 * waitMillis * int(time.Millisecond)))
+		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
+		fmt.Printf("Start time %v\n", time.Now())
+		fmt.Printf("End time %v\n", endTime)
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
