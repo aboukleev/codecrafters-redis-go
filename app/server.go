@@ -23,7 +23,7 @@ func handleConnection(cl *client) {
 			continue
 		}
 
-		fmt.Printf("%v. State: %v. Message got: %v.", cl, cl.state, m)
+		fmt.Printf("%v. State: %v. Message got: %v.\n", cl, cl.state, m)
 
 		switch cl.state {
 		case WAIT_REQUEST:
