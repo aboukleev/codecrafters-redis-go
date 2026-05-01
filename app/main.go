@@ -75,7 +75,7 @@ func sendRequestInterruptibly(cl *client, timeout time.Duration, request ...stri
 	case resp := <-cl.respChannel:
 		fmt.Printf("%v. Got response: %v\n", cl, resp)
 		return resp, nil
-	case <-interr:
-		return msg{}, errors.New("Request timeout")
+	case t := <-interr:
+		return msg{}, fmt.Errorf("%v. Request timeout at : %v\n", cl, t)
 	}
 }
