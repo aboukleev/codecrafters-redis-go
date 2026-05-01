@@ -78,6 +78,7 @@ var wait = command{
 		}
 
 		ct := 0
+		fmt.Printf("Waiting max: %d.", min(maxReplicas, len(replicaCons)))
 		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
