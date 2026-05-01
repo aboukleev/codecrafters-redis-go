@@ -60,7 +60,7 @@ var wait = command{
 		if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
 			return result{}, err
 		}
-		_, err := strconv.Atoi(args[0])
+		maxReplicas, err := strconv.Atoi(args[0])
 		if err != nil {
 			return result{}, err
 		}
@@ -81,7 +81,7 @@ var wait = command{
 			if ready {
 				ct++
 			}
-			if time.Now().After(endTime) {
+			if ct >= maxReplicas || time.Now().After(endTime) {
 				break
 			}
 		}
@@ -115,85 +115,6 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error
 
 	fmt.Printf("%v. Timeout waiting full sync replica\n", replica.replCl)
 	return false, nil
-}
-
-var wait1 = command{
-	name: "WAIT",
-	handler: func(cl *client, m msg) (result, error) {
-		args := m.val.([]string)[1:]
-		if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
-			return result{}, err
-		}
-		maxReplicas, err := strconv.Atoi(args[0])
-		if err != nil {
-			return result{}, err
-		}
-		waitMillis, err := strconv.Atoi(args[1])
-		if err != nil {
-			return result{}, err
-		}
-		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
-		timeout := time.After(time.Duration(waitMillis * int(time.Millisecond)))
-		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
-
-		ch := make(chan string, len(replicaCons))
-		stopch := make(chan string)
-		for i := range replicaCons {
-			go awaitReplica(replicaCons[i], ch, stopch, endTime)
-		}
-		ct := 0
-
-	Out:
-		for {
-			if ct >= maxReplicas {
-				break
-			}
-			select {
-			case <-ch:
-				fmt.Printf("%v. Replica processed all messages\n", cl)
-				ct++
-			case <-timeout:
-				fmt.Printf("%v. Timeout waiting for replicas. %v\n", cl, time.Now())
-				close(stopch)
-				break Out
-			}
-		}
-		return result{msg{INT_T, ct, 0}, false, nil}, nil
-	}}
-
-func awaitReplica(replica replicaConnection, ch chan string, stopch chan string, endTime time.Time) {
-
-	fmt.Printf("%v. Waiting for replica\n", replica.replCl)
-
-	for {
-		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
-		if err != nil {
-			fmt.Printf("Error requesting replica %v \n", err)
-			break
-		}
-
-		if val, ok := res.val.([]string); ok {
-			gotBytes, err := strconv.Atoi(val[2])
-			if err != nil {
-				fmt.Printf("%v. Replica response error %v \n", replica.replCl, err)
-				break
-			}
-			fmt.Printf("%v. Replica processed %d bytes.\n", replica.replCl, gotBytes)
-			if gotBytes >= replica.replCl.outBytes {
-				select {
-				case ch <- "got":
-				default:
-				}
-				return
-			}
-
-			if time.Now().After(endTime) {
-				return
-			}
-
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }
 
 var psync = command{

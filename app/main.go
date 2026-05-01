@@ -73,8 +73,10 @@ func sendRequestInterruptibly(cl *client, timeout time.Duration, request ...stri
 	select {
 	case resp := <-cl.respChannel:
 		fmt.Printf("%v. Got response: %v\n", cl, resp)
+		cl.state = WAIT_REQUEST
 		return resp, nil
 	case t := <-interr:
+		cl.state = WAIT_REQUEST
 		return msg{}, fmt.Errorf("%v. Request timeout at : %v\n", cl, t)
 	}
 }
