@@ -64,19 +64,18 @@ func sendRequest(cl *client, request ...string) ([]string, error) {
 	return resp, err
 }
 
-func sendRequestInterruptibly(cl *client, stopch chan string, request ...string) (msg, error) {
+func sendRequestInterruptibly(cl *client, timeout time.Duration, request ...string) (msg, error) {
 	cl.state = WAIT_RESPONSE
 	if _, err := marshalArrayOfBulkStrings(request, cl.conn); err != nil {
 		return msg{}, err
 	}
 	fmt.Printf("%v. Sent request: %v\n", cl, request)
+	var interr = time.After(timeout)
 	select {
 	case resp := <-cl.respChannel:
 		fmt.Printf("%v. Got response: %v\n", cl, resp)
 		return resp, nil
-	case <-stopch:
-		return msg{}, errors.New("Wait interrupted")
-	case <-time.After(60 * time.Second):
+	case <-interr:
 		return msg{}, errors.New("Request timeout")
 	}
 }

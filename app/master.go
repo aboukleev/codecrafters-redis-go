@@ -69,6 +69,70 @@ var wait = command{
 			return result{}, err
 		}
 		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
+
+		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
+
+		ct := 0
+		for i := range replicaCons {
+			ready, err := awaitReplicaSync(replicaCons[i], endTime)
+			if err != nil {
+				fmt.Printf("%v. Error waiting replica sync. %v\n", cl, err)
+			}
+			if ready {
+				ct++
+			}
+			if ct >= maxReplicas || time.Now().After(endTime) {
+				break
+			}
+		}
+
+		return result{msg{INT_T, ct, 0}, false, nil}, nil
+	}}
+
+func awaitReplicaSync(replica replicaConnection, endTime time.Time) (bool, error) {
+
+	fmt.Printf("%v. Waiting full sync for replica\n", replica.replCl)
+
+	for time.Now().Before(endTime) {
+		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
+		if err != nil {
+			return false, err
+		}
+		if val, ok := res.val.([]string); ok {
+			gotBytes, err := strconv.Atoi(val[2])
+			if err != nil {
+				return false, err
+			}
+			if gotBytes >= replica.replCl.outBytes {
+				fmt.Printf("%v. Replica is fully synced.\n", replica.replCl)
+				return true, nil
+			}
+		} else {
+			fmt.Printf("%v. Bad response from replica.\n", replica.replCl)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	fmt.Printf("%v. Timeout waiting full sync replica\n", replica.replCl)
+	return false, nil
+}
+
+var wait1 = command{
+	name: "WAIT",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
+			return result{}, err
+		}
+		maxReplicas, err := strconv.Atoi(args[0])
+		if err != nil {
+			return result{}, err
+		}
+		waitMillis, err := strconv.Atoi(args[1])
+		if err != nil {
+			return result{}, err
+		}
+		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
 		timeout := time.After(time.Duration(waitMillis * int(time.Millisecond)))
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
@@ -102,7 +166,7 @@ func awaitReplica(replica replicaConnection, ch chan string, stopch chan string,
 	fmt.Printf("%v. Waiting for replica\n", replica.replCl)
 
 	for {
-		res, err := sendRequestInterruptibly(replica.replCl, stopch, "REPLCONF", "GETACK", "*")
+		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		if err != nil {
 			fmt.Printf("Error requesting replica %v \n", err)
 			break
