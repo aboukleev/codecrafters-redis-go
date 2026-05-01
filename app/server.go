@@ -20,9 +20,10 @@ func handleConnection(cl *client) {
 		}
 		if err != nil {
 			fmt.Printf("%s. Parse error:%v\n", cl, err)
-
 			continue
 		}
+
+		fmt.Printf("%v. State: %v. Message got: %v.", cl, cl.state, m)
 
 		switch cl.state {
 		case WAIT_REQUEST:
