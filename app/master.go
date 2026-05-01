@@ -60,7 +60,7 @@ var wait = command{
 		if err := validateNumOfArgs(args, "WAIT", "<num of replicas>", "<wait(millis)>"); err != nil {
 			return result{}, err
 		}
-		maxReplicas, err := strconv.Atoi(args[0])
+		_, err := strconv.Atoi(args[0])
 		if err != nil {
 			return result{}, err
 		}
