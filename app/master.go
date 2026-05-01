@@ -78,14 +78,14 @@ var wait = command{
 		}
 
 		ct := 0
-		fmt.Printf("Waiting max: %d.", min(maxReplicas, len(replicaCons)))
 		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
 				if ready {
 					ct++
 				}
-				fmt.Printf("Got %v from chan. Fully synced: %d\n", ready, ct)
+				fmt.Printf("Got %v from chan. Fully synced: %d. Max: %d\n",
+					ready, ct, min(maxReplicas, len(replicaCons)))
 			default:
 			}
 		}
