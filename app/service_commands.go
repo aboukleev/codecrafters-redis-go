@@ -4,7 +4,11 @@ func init() {
 	ping.register()
 	echo.register()
 	info.register()
+	pause.register()
+	resume.register()
 }
+
+var paused bool
 
 var ping = command{
 	name: "PING",
@@ -34,5 +38,21 @@ var info = command{
 		} else {
 			return result{msg{BULK_STRING_T, "role:slave", 0}, false, nil}, nil
 		}
+	},
+}
+
+var pause = command{
+	name: "PAUSE",
+	handler: func(cl *client, m msg) (result, error) {
+		paused = true
+		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+	},
+}
+
+var resume = command{
+	name: "RESUME",
+	handler: func(cl *client, m msg) (result, error) {
+		paused = false
+		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 	},
 }

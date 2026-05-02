@@ -68,7 +68,7 @@ var wait = command{
 		if err != nil {
 			return result{}, err
 		}
-		endTime := time.Now().Add(time.Duration(2 * waitMillis * int(time.Millisecond)))
+		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
 		fmt.Printf("Start time %v\n", time.Now())
 		fmt.Printf("End time %v\n", endTime)
 
@@ -80,7 +80,7 @@ var wait = command{
 		}
 
 		ct := 0
-		for ct < min(maxReplicas, len(replicaCons)) {
+		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
 				fmt.Printf("Got %v from channel at %v\n", ready, time.Now())
@@ -166,10 +166,14 @@ var replconf = command{
 			replicaConsMutex.Unlock()
 			cl.role = REPLICA
 		}
-		if args[0] == "GETACK" && args[1] == "*" && cl.role == MASTER {
+		if args[0] == "GETACK" && args[1] == "*" && cl.role == MASTER && !paused {
 			//replconf is 37 bytes
 			return result{msg{ARR_STRING_T, []string{"REPLCONF", "ACK", strconv.Itoa(cl.inBytes - 37)}, 0},
 				false, nil}, nil
+		}
+
+		if args[0] == "GETACK" && args[1] == "*" && cl.role == MASTER && paused {
+			return result{msg{DO_NOT_MARSHAL_T, nil, 0}, false, nil}, nil
 		}
 
 		return result{msg{STRING_T, "OK", 0}, false, nil}, nil

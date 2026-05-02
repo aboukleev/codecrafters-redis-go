@@ -43,7 +43,7 @@ func main() {
 			transaction{},
 			0,
 			0,
-			make(chan msg, 1),
+			make(chan msg),
 		}
 		go handleConnection(cl)
 	}

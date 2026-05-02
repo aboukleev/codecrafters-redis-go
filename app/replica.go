@@ -36,7 +36,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 		transaction{},
 		0,
 		0,
-		make(chan msg, 1),
+		make(chan msg),
 	}
 
 	fmt.Printf("%v. Opened.", masterCl)
