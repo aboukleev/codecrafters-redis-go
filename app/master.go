@@ -77,11 +77,16 @@ var wait = command{
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
+		atomic.StoreInt64(&counter, 0)
 		for i := range replicaCons {
-			go awaitReplicaSync(replicaCons[i], endTime)
+			if replicaCons[i].replCl.outBytes == 0 {
+				//no need to wait replica, sent no commands yet
+				atomic.AddInt64(&counter, 1)
+			} else {
+				go awaitReplicaSync(replicaCons[i], endTime)
+			}
 		}
 
-		atomic.StoreInt64(&counter, 0)
 		for time.Now().Before(endTime) {
 			fmt.Printf("Current counter %v\n", atomic.LoadInt64(&counter))
 			if atomic.LoadInt64(&counter) >= int64(min(maxReplicas, len(replicaCons))) {
