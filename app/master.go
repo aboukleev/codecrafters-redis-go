@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,6 +17,8 @@ type replicaConnection struct {
 
 var replicaCons []replicaConnection
 var replicaConsMutex sync.Mutex
+
+var counter int64
 
 func init() {
 	replconf.register()
@@ -80,6 +83,7 @@ var wait = command{
 		}
 
 		ct := 0
+		atomic.StoreInt64(&counter, 0)
 		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
 			select {
 			case ready := <-readyChan:
@@ -89,9 +93,12 @@ var wait = command{
 				}
 			default:
 			}
+			if atomic.LoadInt64(&counter) >= int64(min(maxReplicas, len(replicaCons))) {
+				break
+			}
 		}
 
-		return result{msg{INT_T, ct, 0}, false, nil}, nil
+		return result{msg{INT_T, atomic.LoadInt64(&counter), 0}, false, nil}, nil
 	}}
 
 func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan chan bool) {
@@ -116,7 +123,8 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 			//replconf get * = 37 bytes
 			if gotBytes+37 >= replica.replCl.outBytes {
 				fmt.Printf("%v. Replica is fully synced at %v.\n", replica.replCl, time.Now())
-				readyChan <- true
+				//readyChan <- true
+				atomic.AddInt64(&counter, 1)
 				fmt.Printf("%v. Sent to channel at %v\n", replica.replCl, time.Now())
 				return
 			}
