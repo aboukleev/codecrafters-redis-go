@@ -82,20 +82,13 @@ var wait = command{
 			go awaitReplicaSync(replicaCons[i], endTime, readyChan)
 		}
 
-		ct := 0
 		atomic.StoreInt64(&counter, 0)
-		for ct < min(maxReplicas, len(replicaCons)) && time.Now().Before(endTime) {
-			select {
-			case ready := <-readyChan:
-				fmt.Printf("Got %v from channel at %v\n", ready, time.Now())
-				if ready {
-					ct++
-				}
-			default:
-			}
+		for time.Now().Before(endTime) {
+			fmt.Printf("Current coutner %v", atomic.LoadInt64(&counter))
 			if atomic.LoadInt64(&counter) >= int64(min(maxReplicas, len(replicaCons))) {
 				break
 			}
+			time.Sleep(100 * time.Millisecond)
 		}
 
 		return result{msg{INT_T, int(atomic.LoadInt64(&counter)), 0}, false, nil}, nil
