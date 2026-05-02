@@ -99,8 +99,8 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan ch
 	fmt.Printf("%v. Waiting full sync for replica at %v\n", replica.replCl, time.Now())
 
 	for time.Now().Before(endTime) {
-		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		replica.replCl.state = WAIT_REQUEST
+		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		if err != nil {
 			fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
 			readyChan <- false
