@@ -15,6 +15,7 @@ func handleConnection(cl *client) {
 
 	for {
 		m, err := parseMsg(cl.r)
+		//connection closed
 		if err == io.EOF {
 			break
 		}
@@ -58,25 +59,29 @@ func handleRequest(m msg, cl *client) error {
 		return fmt.Errorf("Command %s not supported", name)
 	}
 
+	//handle command
 	var res result
 	var err error
-
 	if cl.transaction.inprogress {
+		//if in transaction most commands are just queued
+		//without applying to storage
 		res, err = cmd.transactionHandler(cl, m)
 	} else {
 		res, err = cmd.handler(cl, m)
 	}
 
+	//send result
+	//replica only sends back response to REPLCONF
 	if err != nil && cl.role == CLI {
 		return err
 	}
-
 	if cl.role != MASTER || name == "REPLCONF" {
 		if _, err := marshal(res.outMsg, cl.conn); err != nil {
 			return err
 		}
 	}
 
+	//replicate
 	resendCommandToReplicas(m, res, cl)
 
 	return nil
