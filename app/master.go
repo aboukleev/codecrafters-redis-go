@@ -98,7 +98,7 @@ var wait = command{
 			}
 		}
 
-		return result{msg{INT_T, atomic.LoadInt64(&counter), 0}, false, nil}, nil
+		return result{msg{INT_T, int(atomic.LoadInt64(&counter)), 0}, false, nil}, nil
 	}}
 
 func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan chan bool) {
