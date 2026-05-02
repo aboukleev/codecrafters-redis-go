@@ -77,14 +77,13 @@ var wait = command{
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
 
-		readyChan := make(chan bool, max(maxReplicas, len(replicaCons)))
 		for i := range replicaCons {
-			go awaitReplicaSync(replicaCons[i], endTime, readyChan)
+			go awaitReplicaSync(replicaCons[i], endTime)
 		}
 
 		atomic.StoreInt64(&counter, 0)
 		for time.Now().Before(endTime) {
-			fmt.Printf("Current coutner %v", atomic.LoadInt64(&counter))
+			fmt.Printf("Current counter %v\n", atomic.LoadInt64(&counter))
 			if atomic.LoadInt64(&counter) >= int64(min(maxReplicas, len(replicaCons))) {
 				break
 			}
@@ -94,41 +93,35 @@ var wait = command{
 		return result{msg{INT_T, int(atomic.LoadInt64(&counter)), 0}, false, nil}, nil
 	}}
 
-func awaitReplicaSync(replica replicaConnection, endTime time.Time, readyChan chan bool) {
+func awaitReplicaSync(replica replicaConnection, endTime time.Time) {
 
 	fmt.Printf("%v. Waiting full sync for replica at %v\n", replica.replCl, time.Now())
 
 	for time.Now().Before(endTime) {
-		replica.replCl.state = WAIT_REQUEST
 		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
+		replica.replCl.state = WAIT_REQUEST
 		if err != nil {
 			fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
-			readyChan <- false
 			return
 		}
 		if val, ok := res.val.([]string); ok {
 			gotBytes, err := strconv.Atoi(val[2])
 			if err != nil {
 				fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
-				readyChan <- false
 				return
 			}
 			//replconf get * = 37 bytes
 			if gotBytes+37 >= replica.replCl.outBytes {
-				fmt.Printf("%v. Replica is fully synced at %v.\n", replica.replCl, time.Now())
-				//readyChan <- true
 				atomic.AddInt64(&counter, 1)
-				fmt.Printf("%v. Sent to channel at %v\n", replica.replCl, time.Now())
+				fmt.Printf("%v. Replica is fully synced at %v.\n", replica.replCl, time.Now())
 				return
 			}
 		} else {
 			fmt.Printf("%v. Bad response from replica %v.\n", replica.replCl, res.val)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 
 	fmt.Printf("%v. Timeout waiting full sync replica\n", replica.replCl)
-	readyChan <- false
 }
 
 var psync = command{
