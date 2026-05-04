@@ -4,34 +4,29 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"sync"
+	"time"
 )
 
 type state int
 
-const (
-	WAIT_REQUEST state = iota
-	WAIT_RESPONSE
-)
-
 type role int
 
+// which role client is in
 const (
 	CLI role = iota
 	REPLICA
 	MASTER
-	UNKNOWN
 )
 
 func (r role) String() string {
 	switch r {
-	case CLI:
-		return "CLI"
 	case REPLICA:
 		return "REPLICA"
 	case MASTER:
 		return "MASTER"
 	default:
-		return "UNKNOWN"
+		return "CLI"
 	}
 }
 
@@ -43,15 +38,33 @@ type transaction struct {
 type client struct {
 	conn net.Conn
 	r    *bufio.Reader
-	state
 	role
 	transaction
-	inBytes     int
-	outBytes    int
+	inBytes  int //bytes of requests got from client
+	outBytes int //bytes of requests (replicated commands, PING, REPLCONFG to replica) sent to client. Response bytes not counted here
+	//wait on the channel for responses from client
 	respChannel chan msg
+	lock        *sync.Mutex
 }
 
-func (c client) String() string {
-	return fmt.Sprintf("%v: %v->%v. In: %d. Out:%d",
-		c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.inBytes, c.outBytes)
+func (c *client) String() string {
+	return fmt.Sprintf("%v: %v->%v. In: %d. Out:%d", c.role, c.conn.RemoteAddr(), c.conn.LocalAddr(), c.inBytes, c.outBytes)
+}
+
+// send request to client
+func sendRequest(cl *client, timeout time.Duration, request ...string) (msg, error) {
+	n, err := marshalArrayOfBulkStrings(request, cl.conn)
+	if err != nil {
+		return msg{}, err
+	}
+	cl.outBytes += n
+	fmt.Printf("%v. Sent request: %v\n", cl, request)
+	var interr = time.After(timeout)
+	select {
+	case resp := <-cl.respChannel:
+		fmt.Printf("%v. Got response: %v %v\n", cl, resp.msgType, resp.val)
+		return resp, nil
+	case t := <-interr:
+		return msg{}, fmt.Errorf("Request timeout at : %v\n", t)
+	}
 }

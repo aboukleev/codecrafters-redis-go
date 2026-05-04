@@ -7,7 +7,7 @@ import (
 	"net"
 	"os"
 	"strconv"
-	"time"
+	"sync"
 )
 
 func main() {
@@ -16,11 +16,11 @@ func main() {
 	flag.Parse()
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
-	fmt.Printf("Redis server listening on: %s\n", l.Addr().String())
 	if err != nil {
 		fmt.Printf("Failed to start connection %v \n", err)
 		os.Exit(1)
 	}
+	fmt.Printf("Redis server listening on: %s\n", l.Addr().String())
 	defer l.Close()
 
 	if replicaFlag != nil && *replicaFlag != "" {
@@ -38,45 +38,13 @@ func main() {
 		cl := &client{
 			conn,
 			bufio.NewReader(conn),
-			WAIT_REQUEST,
 			CLI,
 			transaction{},
 			0,
 			0,
 			make(chan msg, 1),
+			&sync.Mutex{},
 		}
 		go handleConnection(cl)
-	}
-}
-
-func sendRequest(cl *client, request ...string) ([]string, error) {
-
-	if _, err := marshalArrayOfBulkStrings(request, cl.conn); err != nil {
-		return nil, err
-	}
-	fmt.Printf("%v. Sent request: %v\n", cl, request)
-	resp, _, err := parse(cl.r)
-	if err != nil {
-		return nil, err
-	}
-	fmt.Printf("%v. Got response: %v\n", cl, resp)
-	return resp, err
-}
-
-func sendRequestInterruptibly(cl *client, timeout time.Duration, request ...string) (msg, error) {
-	cl.state = WAIT_RESPONSE
-	n, err := marshalArrayOfBulkStrings(request, cl.conn)
-	if err != nil {
-		return msg{}, err
-	}
-	cl.outBytes += n
-	fmt.Printf("%v. Sent request: %v\n", cl, request)
-	var interr = time.After(timeout)
-	select {
-	case resp := <-cl.respChannel:
-		fmt.Printf("%v. Got response: %v\n", cl, resp)
-		return resp, nil
-	case t := <-interr:
-		return msg{}, fmt.Errorf("Request timeout at : %v\n", t)
 	}
 }

@@ -72,11 +72,8 @@ var wait = command{
 			return result{}, err
 		}
 		endTime := time.Now().Add(time.Duration(waitMillis * int(time.Millisecond)))
-		fmt.Printf("Start time %v\n", time.Now())
-		fmt.Printf("End time %v\n", endTime)
 
 		fmt.Printf("%v. Starting waiting. %v\n", cl, time.Now())
-
 		atomic.StoreInt64(&counter, 0)
 		for i := range replicaCons {
 			if replicaCons[i].replCl.outBytes == 0 {
@@ -88,7 +85,6 @@ var wait = command{
 		}
 
 		for time.Now().Before(endTime) {
-			fmt.Printf("Current counter %v\n", atomic.LoadInt64(&counter))
 			if atomic.LoadInt64(&counter) >= int64(min(maxReplicas, len(replicaCons))) {
 				break
 			}
@@ -103,8 +99,7 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time) {
 	fmt.Printf("%v. Waiting full sync for replica at %v\n", replica.replCl, time.Now())
 
 	for time.Now().Before(endTime) {
-		res, err := sendRequestInterruptibly(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
-		replica.replCl.state = WAIT_REQUEST
+		res, err := sendRequest(replica.replCl, time.Until(endTime), "REPLCONF", "GETACK", "*")
 		if err != nil {
 			fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
 			return
@@ -115,8 +110,8 @@ func awaitReplicaSync(replica replicaConnection, endTime time.Time) {
 				fmt.Printf("%v. Error getting replica response: %v\n", replica.replCl, err)
 				return
 			}
-			//replconf get * = 37 bytes
-			if gotBytes+37 >= replica.replCl.outBytes {
+			//replconf getack * is 37 bytes
+			if gotBytes >= replica.replCl.outBytes-37 {
 				atomic.AddInt64(&counter, 1)
 				fmt.Printf("%v. Replica is fully synced at %v.\n", replica.replCl, time.Now())
 				return
@@ -154,7 +149,8 @@ var replconf = command{
 	name: "REPLCONF",
 	handler: func(cl *client, m msg) (result, error) {
 		args := m.val.([]string)[1:]
-		if args[0] == "listening-port" {
+		switch {
+		case args[0] == "listening-port":
 			if err := validateNumOfArgs(args, "REPLCONF", "listening-port", "<port>"); err != nil {
 				return result{}, err
 			}
@@ -164,16 +160,17 @@ var replconf = command{
 			fmt.Printf("%v. Client added as replica.\n", cl)
 			replicaConsMutex.Unlock()
 			cl.role = REPLICA
-		}
-		if args[0] == "GETACK" && args[1] == "*" && cl.role == MASTER && !paused {
-			//replconf is 37 bytes
-			return result{msg{ARR_STRING_T, []string{"REPLCONF", "ACK", strconv.Itoa(cl.inBytes - 37)}, 0},
+			fallthrough
+		case args[0] == "capa":
+			return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+		case cl.role == MASTER && args[0] == "GETACK":
+			return result{msg{ARR_STRING_T, []string{"REPLCONF", "ACK", strconv.Itoa(cl.inBytes)}, 0},
 				false, nil}, nil
-		}
-
-		if args[0] == "GETACK" && args[1] == "*" && cl.role == MASTER && paused {
+		case cl.role == REPLICA && args[0] == "ACK":
+			//it is response from replica
+			cl.respChannel <- m
+			fallthrough
+		default:
 			return result{msg{DO_NOT_MARSHAL_T, nil, 0}, false, nil}, nil
 		}
-
-		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 	}}

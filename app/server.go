@@ -10,43 +10,46 @@ import (
 func handleConnection(cl *client) {
 	defer func() {
 		cl.conn.Close()
-		fmt.Printf("%v. Closed\n", cl)
+		fmt.Printf("%v. Connection is closed.\n", cl)
 	}()
 
 	for {
 		m, err := parseMsg(cl.r)
-		//connection closed
 		if err == io.EOF {
-			break
+			return
 		}
 		if err != nil {
-			fmt.Printf("%s. Parse error:%v\n", cl, err)
+			fmt.Printf("%v. Error parsing msg: %v.\n", cl, err)
+			return
+		}
+
+		//request
+		if m.msgType == ARR_STRING_T {
+			if err := handleRequest(m, cl); err != nil {
+				fmt.Printf("%v. Fatal error: %v.\n", cl, err)
+				return
+			}
 			continue
 		}
-		cl.inBytes += m.lenBytes
 
-		fmt.Printf("%v. Message got: %v.\n", cl, m)
-
-		switch cl.state {
-		case WAIT_REQUEST:
-			err = handleRequest(m, cl)
-		case WAIT_RESPONSE:
-			cl.respChannel <- m
-		}
-
-		if err != nil {
-			cl.state = WAIT_REQUEST
-			fmt.Printf("%v. Error handling request: %v\n", cl, err)
-			if _, err := marshal(msg{ERROR_T, err, 0}, cl.conn); err != nil {
-				break
+		//responses
+		if cl.role == MASTER && m.msgType == STRING_T && strings.HasPrefix(m.val.(string), "FULLRESYNC") {
+			//rdb file comes after FULLRESYNC
+			rdb, err := parseRdb(cl.r)
+			if err != nil {
+				fmt.Printf("%v. Error performing handshake with master %v\n", cl, err)
+				return
 			}
+			cl.respChannel <- msg{ARRAY_OF_MSG_T, []msg{m, rdb}, 0}
+		} else {
+			cl.respChannel <- m
 		}
 
 	}
 }
 
 func handleRequest(m msg, cl *client) error {
-	fmt.Printf("%v. Handle command in msg: %v\n", cl, m.val)
+	fmt.Printf("%v. Handle command in msg: %v %v\n", cl, m.msgType, m.val)
 	if m.msgType != ARR_STRING_T {
 		return errors.New("Command must be array of strings")
 	}
@@ -70,19 +73,45 @@ func handleRequest(m msg, cl *client) error {
 		res, err = cmd.handler(cl, m)
 	}
 
-	//send result
-	//replica only sends back response to REPLCONF
-	if err != nil && cl.role == CLI {
-		return err
-	}
-	if cl.role != MASTER || name == "REPLCONF" {
-		if _, err := marshal(res.outMsg, cl.conn); err != nil {
+	if err != nil {
+		fmt.Printf("%v. Error handling request: %v\n", cl, err)
+		switch cl.role {
+		case REPLICA:
+			fallthrough
+		case CLI:
+			if _, err := marshal(msg{ERROR_T, err, 0}, cl.conn); err != nil {
+				return err
+			}
+			return nil
+		case MASTER:
 			return err
 		}
 	}
 
-	//replicate
-	resendCommandToReplicas(m, res, cl)
+	cl.inBytes += m.lenBytes
+
+	switch cl.role {
+	case CLI:
+		resendCommandToReplicas(m, res, cl)
+		if _, err := marshal(res.outMsg, cl.conn); err != nil {
+			return err
+		}
+	case REPLICA:
+		//master does not replicates commands from replica
+		if _, err := marshal(res.outMsg, cl.conn); err != nil {
+			return err
+		}
+	case MASTER:
+		//master requests how many bytes replica processed
+		if name == "REPLCONF" {
+			if _, err := marshal(res.outMsg, cl.conn); err != nil {
+				return err
+			}
+		} else {
+			//replica does not responds to other commands from master
+			resendCommandToReplicas(m, res, cl)
+		}
+	}
 
 	return nil
 }

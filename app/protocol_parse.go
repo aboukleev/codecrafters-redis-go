@@ -7,24 +7,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 )
-
-func parse(r *bufio.Reader) ([]string, int, error) {
-	b, err := r.ReadByte()
-	if err != nil {
-		return nil, 0, err
-	}
-	switch b {
-	case '*':
-		return parseArrayOfBulkStrings(r)
-	case '+':
-		return parseSimpleString(r)
-	case '-':
-		return parseSimpleString(r)
-	default:
-		return nil, 0, errors.New("Unsupported type beginning with symbol: " + string(b))
-	}
-}
 
 type msgType int
 
@@ -40,6 +24,7 @@ const (
 	ERROR_T
 	DO_NOT_MARSHAL_T
 	ARRAY_OF_MSG_T
+	RDB_T
 )
 
 type msg struct {
@@ -49,34 +34,39 @@ type msg struct {
 }
 
 func parseMsg(r *bufio.Reader) (msg, error) {
-	b, err := r.ReadByte()
-	if err != nil {
-		return msg{}, err
+	until := time.Now().Add(1000 * time.Millisecond)
+	for time.Now().Before(until) {
+		b, err := r.ReadByte()
+		if err != nil {
+			return msg{}, err
+		}
+		switch b {
+		case '*':
+			args, n, err := parseArrayOfBulkStrings(r)
+			return msg{ARR_STRING_T, args, n}, err
+		case '+':
+			args, n, err := parseSimpleString(r)
+			return msg{STRING_T, args, n}, err
+		case '-':
+			args, n, err := parseSimpleString(r)
+			return msg{ERROR_T, errors.New(args), n}, err
+		case '$':
+			args, n, err := parseBulkString(r)
+			return msg{BULK_STRING_T, args, n}, err
+		default:
+			fmt.Printf("Got bad symbol: %s\n", string(b))
+			continue
+		}
 	}
-	switch b {
-	case '*':
-		args, n, err := parseArrayOfBulkStrings(r)
-		return msg{ARR_STRING_T, args, n}, err
-	case '+':
-		args, n, err := parseSimpleString(r)
-		return msg{STRING_T, args[0], n}, err
-	case '-':
-		args, n, err := parseSimpleString(r)
-		return msg{ERROR_T, errors.New(args[0]), n}, err
-	case '$':
-		args, n, err := parseBulkString(r)
-		return msg{BULK_STRING_T, args[0], n}, err
-	default:
-		return msg{}, errors.New("Unsupported type beginning with symbol: " + string(b))
-	}
+	return msg{}, errors.New("Timeout reading a parsable message")
 }
 
-func parseSimpleString(r *bufio.Reader) ([]string, int, error) {
+func parseSimpleString(r *bufio.Reader) (string, int, error) {
 	str, err := readString(r)
 	if err != nil {
-		return nil, 0, err
+		return "", 0, err
 	}
-	return []string{str}, 1 + len(str) + 2, nil
+	return str, 1 + len(str) + 2, nil
 }
 
 func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
@@ -95,6 +85,13 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
 	args := make([]string, 0, length)
 	gotBytes := 1 + len(strconv.Itoa(int(length))) + 2
 	for i := 0; i < int(length); i++ {
+		fb, err := r.ReadByte()
+		if err != nil {
+			return nil, 0, err
+		}
+		if fb != '$' {
+			return nil, 0, errors.New("Array of bulk strings contains not a bulk string.")
+		}
 		str, b, err := parseBulkString(r)
 		if err != nil {
 			return nil, 0, err
@@ -126,13 +123,6 @@ func readString(r *bufio.Reader) (string, error) {
 }
 
 func parseBulkString(r *bufio.Reader) (string, int, error) {
-	b, err := r.ReadByte()
-	if err != nil {
-		return "", 0, err
-	}
-	if b != '$' {
-		return "", 0, errors.New("Not a bulk string. Got symbol " + string(b))
-	}
 	lengthStr, err := readString(r)
 	if err != nil {
 		return "", 0, err
@@ -186,28 +176,28 @@ func parseExpiryTime(unit string, amtStr string) (int, error) {
 	return int(amt) * multiplier, nil
 }
 
-func receiveRdb(r *bufio.Reader) error {
+func parseRdb(r *bufio.Reader) (msg, error) {
 	lb, err := r.ReadByte()
 	if err != nil {
-		return err
+		return msg{}, err
 	}
 	if lb != '$' {
-		return errors.New("Bad RDB file start: " + string(lb))
+		return msg{}, errors.New("Bad RDB file start: " + string(lb))
 	}
 	lStr, err := readString(r)
 	if err != nil {
-		return err
+		return msg{}, err
 	}
 	ln, err := strconv.Atoi(lStr)
 	if err != nil {
-		return err
+		return msg{}, err
 	}
 	rdb := make([]byte, ln)
 	if n, err := io.ReadFull(r, rdb); n < ln {
-		return fmt.Errorf("Read less than declared RDB length: %d insteadd of %d", n, ln)
+		return msg{}, fmt.Errorf("Read less than declared RDB length: %d insteadd of %d", n, ln)
 	} else if err != nil {
-		return err
+		return msg{}, err
 	}
-	return nil
+	return msg{RDB_T, rdb, len(rdb)}, nil
 
 }
