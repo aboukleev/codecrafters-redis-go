@@ -13,7 +13,12 @@ import (
 func main() {
 	portArg := flag.CommandLine.Int("port", 6379, "server port")
 	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
+	dir := flag.CommandLine.String("dir", "/tmp", "path where dbfile is stored")
+	dbfilename := flag.CommandLine.String("dbfilename", "", "the name of dbfile")
 	flag.Parse()
+
+	setConfigParam("dir", *dir)
+	setConfigParam("dbfilename", *dbfilename)
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {

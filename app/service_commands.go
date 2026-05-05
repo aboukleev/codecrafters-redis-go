@@ -1,9 +1,12 @@
 package main
 
+var configParams = make(map[string]string)
+
 func init() {
 	ping.register()
 	echo.register()
 	info.register()
+	config.register()
 }
 
 var ping = command{
@@ -35,4 +38,20 @@ var info = command{
 			return result{msg{BULK_STRING_T, "role:slave", 0}, false, nil}, nil
 		}
 	},
+}
+
+var config = command{
+	name: "CONFIG",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "CONFIG", "GET", "<param name>"); err != nil {
+			return result{}, err
+		}
+		name := args[1]
+		return result{msg{ARR_STRING_T, []string{name, configParams[name]}, 0}, false, nil}, nil
+	},
+}
+
+func setConfigParam(name string, value string) {
+	configParams[name] = value
 }
