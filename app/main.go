@@ -18,13 +18,16 @@ func main() {
 	flag.Parse()
 
 	if dir != nil && dbfilename != nil {
+		setConfigParam("dir", *dir)
+		setConfigParam("dbfilename", *dbfilename)
 		f, err := os.Open(*dir + "/" + *dbfilename)
 		if err != nil {
 			fmt.Printf("Error reading rdb file: %v ", err)
-			os.Exit(1)
+		} else {
+			defer f.Close()
+			loadRdb(bufio.NewReader(f))
 		}
-		defer f.Close()
-		loadRdb(bufio.NewReader(f))
+
 	}
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
