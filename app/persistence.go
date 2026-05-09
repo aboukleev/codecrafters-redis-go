@@ -62,6 +62,7 @@ func loadRdb(r *bufio.Reader) error {
 				if err != nil {
 					return err
 				}
+				store(k, v, "string")
 				fmt.Printf("Key: %s value: %s\n", k, v)
 			default:
 				return errors.New("Value type not supported")
