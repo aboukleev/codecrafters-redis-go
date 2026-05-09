@@ -7,6 +7,16 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
+)
+
+type lenType int
+
+const (
+	LENGTH_ZERO lenType = iota
+	LENGTH_ONE
+	LENGTH_FOUR
+	LENGTH_SPECIAL
 )
 
 func loadRdb(r *bufio.Reader) error {
@@ -41,8 +51,32 @@ func loadRdb(r *bufio.Reader) error {
 			readLenEncoded(r)
 		case 0xFC:
 			fmt.Printf("EXPIRETIMEMS section\n")
+			buf := make([]byte, 8)
+			_, err := io.ReadFull(r, buf)
+			if err != nil {
+				return err
+			}
+			expiry := time.UnixMilli(int64(binary.BigEndian.Uint64(buf)))
+			k, v, err := loadKey(r)
+			if err != nil {
+				return err
+			}
+			storeWithExpiry(k, v, "string", expiry)
+			fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
 		case 0xFD:
 			fmt.Printf("EXPIRETIME section\n")
+			buf := make([]byte, 4)
+			_, err := io.ReadFull(r, buf)
+			if err != nil {
+				return err
+			}
+			expiry := time.Unix(int64(binary.BigEndian.Uint64(buf)), 0)
+			k, v, err := loadKey(r)
+			if err != nil {
+				return err
+			}
+			storeWithExpiry(k, v, "string", expiry)
+			fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
 		case 0xFE:
 			fmt.Printf("SELECTDB section\n")
 			readLenEncoded(r)
@@ -54,11 +88,7 @@ func loadRdb(r *bufio.Reader) error {
 			switch b {
 			case 0:
 				//string
-				k, err := readStringEncoded(r)
-				if err != nil {
-					return err
-				}
-				v, err := readStringEncoded(r)
+				k, v, err := loadKey(r)
 				if err != nil {
 					return err
 				}
@@ -72,14 +102,17 @@ func loadRdb(r *bufio.Reader) error {
 
 }
 
-type lenType int
-
-const (
-	LENGTH_ZERO lenType = iota
-	LENGTH_ONE
-	LENGTH_FOUR
-	LENGTH_SPECIAL
-)
+func loadKey(r *bufio.Reader) (string, string, error) {
+	k, err := readStringEncoded(r)
+	if err != nil {
+		return "", "", err
+	}
+	v, err := readStringEncoded(r)
+	if err != nil {
+		return "", "", err
+	}
+	return k, v, nil
+}
 
 func readStringEncoded(r *bufio.Reader) (string, error) {
 	t, l, err := readLenEncoded(r)
