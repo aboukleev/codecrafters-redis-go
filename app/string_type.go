@@ -10,6 +10,7 @@ func init() {
 	set.register()
 	get.register()
 	incr.register()
+	keys.register()
 }
 
 var set = command{
@@ -65,6 +66,16 @@ var incr = command{
 		}
 		i, _ := strconv.Atoi(newVal)
 		return result{msg{INT_T, i, 0}, true, nil}, nil
+	}}
+
+var keys = command{
+	name: "KEYS",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "KEYS", "*"); err != nil {
+			return result{}, err
+		}
+		return result{msg{ARR_STRING_T, getStoredKeys(), 0}, true, nil}, nil
 	}}
 
 func increment(v item) (string, error) {

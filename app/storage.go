@@ -130,6 +130,16 @@ func (b block) wait(timeout time.Time) bool {
 	return waked
 }
 
+func getStoredKeys() []string {
+	keys := make([]string, len(vals))
+	i := 0
+	for k := range vals {
+		keys[i] = k
+		i += 1
+	}
+	return keys
+}
+
 var typeCmd = command{
 	name: "TYPE",
 	handler: func(cl *client, m msg) (result, error) {
