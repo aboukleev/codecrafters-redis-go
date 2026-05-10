@@ -5,6 +5,7 @@ var clientSubs = make(map[*client][]string)
 
 func init() {
 	subscribe.register()
+	publish.register()
 }
 
 var subscribe = command{
@@ -27,4 +28,17 @@ var subscribe = command{
 		}, 0}, false, nil}, nil
 	},
 	subscribeMode: true,
+}
+
+var publish = command{
+	name: "PUBLISH",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "PUBLISH", "topic", "message"); err != nil {
+			return result{}, err
+		}
+		topic := args[0]
+
+		return result{msg{INT_T, len(subs[topic]), 0}, false, nil}, nil
+	},
 }
