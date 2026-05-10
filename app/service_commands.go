@@ -12,7 +12,11 @@ func init() {
 var ping = command{
 	name: "PING",
 	handler: func(cl *client, m msg) (result, error) {
-		return result{msg{STRING_T, "PONG", 0}, false, nil}, nil
+		if cl.subscribeMode {
+			return result{msg{ARR_STRING_T, []string{"pong", ""}, 0}, false, nil}, nil
+		} else {
+			return result{msg{STRING_T, "PONG", 0}, false, nil}, nil
+		}
 	},
 }
 
