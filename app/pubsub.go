@@ -1,5 +1,7 @@
 package main
 
+import "fmt"
+
 var subs = make(map[string][]*client)
 var clientSubs = make(map[*client][]string)
 
@@ -38,7 +40,12 @@ var publish = command{
 			return result{}, err
 		}
 		topic := args[0]
-
+		message := args[1]
+		for _, cl := range subs[topic] {
+			if _, err := marshal(msg{ARR_STRING_T, []string{"message", topic, message}, 0}, cl.conn); err != nil {
+				fmt.Printf("%v. Error publishing to client. %v", cl, err)
+			}
+		}
 		return result{msg{INT_T, len(subs[topic]), 0}, false, nil}, nil
 	},
 }
