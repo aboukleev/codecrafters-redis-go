@@ -1,5 +1,8 @@
 package main
 
+var subs = make(map[string][]*client)
+var clientSubs = make(map[*client][]string)
+
 func init() {
 	subscribe.register()
 }
@@ -12,10 +15,14 @@ var subscribe = command{
 			return result{}, err
 		}
 		topic := args[0]
+
+		subs[topic] = append(subs[topic], cl)
+		clientSubs[cl] = append(clientSubs[cl], topic)
+
 		return result{msg{ARRAY_OF_MSG_T, []msg{
 			{BULK_STRING_T, "subscribe", 0},
 			{BULK_STRING_T, topic, 0},
-			{INT_T, 1, 0},
+			{INT_T, len(clientSubs[cl]), 0},
 		}, 0}, false, nil}, nil
 	},
 }
