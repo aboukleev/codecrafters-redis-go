@@ -25,9 +25,14 @@ func handleConnection(cl *client) {
 
 		//request
 		if m.msgType == ARR_STRING_T {
-			if err := handleRequest(m, cl); err != nil {
-				fmt.Printf("%v. Fatal error: %v.\n", cl, err)
-				return
+			err := handleRequest(m, cl)
+			if err != nil {
+				fmt.Printf("%v. Error handling request: %v\n", cl, err)
+				if cl.role != MASTER {
+					if _, err := marshal(msg{ERROR_T, err, 0}, cl.conn); err != nil {
+						return
+					}
+				}
 			}
 			continue
 		}
@@ -65,6 +70,11 @@ func handleRequest(m msg, cl *client) error {
 	//handle command
 	var res result
 	var err error
+
+	if cl.subscribeMode && !cmd.subscribeMode {
+		return fmt.Errorf("Can't execute %s in subscribe mode", name)
+	}
+
 	if cl.transaction.inprogress {
 		//if in transaction most commands are just queued
 		//without applying to storage
@@ -74,18 +84,7 @@ func handleRequest(m msg, cl *client) error {
 	}
 
 	if err != nil {
-		fmt.Printf("%v. Error handling request: %v\n", cl, err)
-		switch cl.role {
-		case REPLICA:
-			fallthrough
-		case CLI:
-			if _, err := marshal(msg{ERROR_T, err, 0}, cl.conn); err != nil {
-				return err
-			}
-			return nil
-		case MASTER:
-			return err
-		}
+		return err
 	}
 
 	cl.inBytes += m.lenBytes

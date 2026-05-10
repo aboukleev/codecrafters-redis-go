@@ -48,6 +48,7 @@ func main() {
 			0,
 			make(chan msg, 1),
 			&sync.Mutex{},
+			false,
 		}
 		go handleConnection(cl)
 	}

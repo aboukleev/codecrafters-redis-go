@@ -43,8 +43,9 @@ type client struct {
 	inBytes  int //bytes of requests got from client
 	outBytes int //bytes of requests (replicated commands, PING, REPLCONFG to replica) sent to client. Response bytes not counted here
 	//wait on the channel for responses from client
-	respChannel chan msg
-	lock        *sync.Mutex
+	respChannel   chan msg
+	lock          *sync.Mutex
+	subscribeMode bool
 }
 
 func (c *client) String() string {

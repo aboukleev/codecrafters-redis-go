@@ -15,6 +15,7 @@ type command struct {
 	name string
 	handler
 	transactionHandler handler
+	subscribeMode      bool
 }
 
 var commands = map[string]command{}

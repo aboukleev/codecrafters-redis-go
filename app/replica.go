@@ -40,6 +40,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 		0,
 		make(chan msg),
 		&sync.Mutex{},
+		false,
 	}
 
 	go handleConnection(masterCl)

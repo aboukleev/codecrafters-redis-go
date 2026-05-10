@@ -18,6 +18,7 @@ var subscribe = command{
 
 		subs[topic] = append(subs[topic], cl)
 		clientSubs[cl] = append(clientSubs[cl], topic)
+		cl.subscribeMode = true
 
 		return result{msg{ARRAY_OF_MSG_T, []msg{
 			{BULK_STRING_T, "subscribe", 0},
@@ -25,4 +26,5 @@ var subscribe = command{
 			{INT_T, len(clientSubs[cl]), 0},
 		}, 0}, false, nil}, nil
 	},
+	subscribeMode: true,
 }
