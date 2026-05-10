@@ -57,12 +57,16 @@ func loadRdb(r *bufio.Reader) error {
 				return err
 			}
 			expiry := time.UnixMilli(int64(binary.LittleEndian.Uint64(buf)))
-			k, v, err := loadKey(r)
+			b, err := r.ReadByte()
 			if err != nil {
 				return err
 			}
-			storeWithExpiry(k, v, "string", expiry)
+			k, v, err := readValue(b, r)
+			if err != nil {
+				return err
+			}
 			fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
+			storeWithExpiry(k, v, "string", expiry)
 		case 0xFD:
 			fmt.Printf("EXPIRETIME section\n")
 			buf := make([]byte, 4)
@@ -71,12 +75,16 @@ func loadRdb(r *bufio.Reader) error {
 				return err
 			}
 			expiry := time.Unix(int64(binary.LittleEndian.Uint64(buf)), 0)
-			k, v, err := loadKey(r)
+			b, err := r.ReadByte()
 			if err != nil {
 				return err
 			}
-			storeWithExpiry(k, v, "string", expiry)
+			k, v, err := readValue(b, r)
+			if err != nil {
+				return err
+			}
 			fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
+			storeWithExpiry(k, v, "string", expiry)
 		case 0xFE:
 			fmt.Printf("SELECTDB section\n")
 			readLenEncoded(r)
@@ -84,25 +92,32 @@ func loadRdb(r *bufio.Reader) error {
 			fmt.Printf("EOF section\n")
 			return nil
 		default:
-			fmt.Printf("VALUE section. Value type: %d\n", b)
-			switch b {
-			case 0:
-				//string
-				k, v, err := loadKey(r)
-				if err != nil {
-					return err
-				}
-				store(k, v, "string")
-				fmt.Printf("Key: %s value: %s\n", k, v)
-			default:
-				return errors.New("Value type not supported")
+			k, v, err := readValue(b, r)
+			if err != nil {
+				return err
 			}
+			store(k, v, "string")
 		}
 	}
 
 }
 
-func loadKey(r *bufio.Reader) (string, string, error) {
+func readValue(valType byte, r *bufio.Reader) (string, string, error) {
+	switch valType {
+	case 0:
+		//string
+		k, v, err := readStringKevValue(r)
+		if err != nil {
+			return "", "", err
+		}
+		fmt.Printf("Key: %s value: %s\n", k, v)
+		return k, v, nil
+	default:
+		return "", "", errors.New("Value type not supported")
+	}
+}
+
+func readStringKevValue(r *bufio.Reader) (string, string, error) {
 	k, err := readStringEncoded(r)
 	if err != nil {
 		return "", "", err
