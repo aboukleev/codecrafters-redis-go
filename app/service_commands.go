@@ -10,7 +10,8 @@ func init() {
 }
 
 var ping = command{
-	name: "PING",
+	name:          "PING",
+	subscribeMode: true,
 	handler: func(cl *client, m msg) (result, error) {
 		if cl.subscribeMode {
 			return result{msg{ARR_STRING_T, []string{"pong", ""}, 0}, false, nil}, nil
