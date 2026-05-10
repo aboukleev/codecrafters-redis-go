@@ -56,7 +56,7 @@ func loadRdb(r *bufio.Reader) error {
 			if err != nil {
 				return err
 			}
-			expiry := time.UnixMilli(int64(binary.BigEndian.Uint64(buf)))
+			expiry := time.UnixMilli(int64(binary.LittleEndian.Uint64(buf)))
 			k, v, err := loadKey(r)
 			if err != nil {
 				return err
@@ -70,7 +70,7 @@ func loadRdb(r *bufio.Reader) error {
 			if err != nil {
 				return err
 			}
-			expiry := time.Unix(int64(binary.BigEndian.Uint64(buf)), 0)
+			expiry := time.Unix(int64(binary.LittleEndian.Uint64(buf)), 0)
 			k, v, err := loadKey(r)
 			if err != nil {
 				return err
