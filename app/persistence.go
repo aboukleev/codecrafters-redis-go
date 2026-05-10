@@ -47,40 +47,10 @@ func loadRdb(r *bufio.Reader) error {
 			readLenEncoded(r)
 		case 0xFC:
 			fmt.Printf("EXPIRETIMEMS section\n")
-			buf := make([]byte, 8)
-			_, err := io.ReadFull(r, buf)
-			if err != nil {
-				return err
-			}
-			expiry := time.UnixMilli(int64(binary.LittleEndian.Uint64(buf)))
-			b, err := r.ReadByte()
-			if err != nil {
-				return err
-			}
-			k, v, err := readValue(b, r)
-			if err != nil {
-				return err
-			}
-			fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
-			storeWithExpiry(k, v, "string", expiry)
+			readAndStoreValueWithExpiry(r, time.Millisecond)
 		case 0xFD:
 			fmt.Printf("EXPIRETIME section\n")
-			buf := make([]byte, 4)
-			_, err := io.ReadFull(r, buf)
-			if err != nil {
-				return err
-			}
-			expiry := time.Unix(int64(binary.LittleEndian.Uint64(buf)), 0)
-			b, err := r.ReadByte()
-			if err != nil {
-				return err
-			}
-			k, v, err := readValue(b, r)
-			if err != nil {
-				return err
-			}
-			fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
-			storeWithExpiry(k, v, "string", expiry)
+			readAndStoreValueWithExpiry(r, time.Second)
 		case 0xFE:
 			fmt.Printf("SELECTDB section\n")
 			readLenEncoded(r)
@@ -96,6 +66,41 @@ func loadRdb(r *bufio.Reader) error {
 		}
 	}
 
+}
+
+func readAndStoreValueWithExpiry(r *bufio.Reader, timeUnit time.Duration) error {
+	bufSize := 0
+	if timeUnit == time.Millisecond {
+		bufSize = 8
+	} else if timeUnit == time.Second {
+		bufSize = 4
+	} else {
+		return errors.New("Not supported time unit ")
+	}
+	buf := make([]byte, bufSize)
+	_, err := io.ReadFull(r, buf)
+	if err != nil {
+		return err
+	}
+
+	var expiry time.Time
+	if timeUnit == time.Millisecond {
+		expiry = time.UnixMilli(int64(binary.LittleEndian.Uint64(buf)))
+	} else {
+		expiry = time.Unix(int64(binary.LittleEndian.Uint64(buf)), 0)
+	}
+
+	b, err := r.ReadByte()
+	if err != nil {
+		return err
+	}
+	k, v, err := readValue(b, r)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Key: %s value: %s expiration: %v\n", k, v, expiry)
+	storeWithExpiry(k, v, "string", expiry)
+	return nil
 }
 
 func readValue(valType byte, r *bufio.Reader) (string, string, error) {
