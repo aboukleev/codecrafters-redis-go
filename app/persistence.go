@@ -36,11 +36,7 @@ func loadRdb(r *bufio.Reader) error {
 		switch b {
 		case 0xFA:
 			fmt.Printf("AUX section:")
-			k, err := readStringEncoded(r)
-			if err != nil {
-				return err
-			}
-			v, err := readStringEncoded(r)
+			k, v, err := readStringKevValue(r)
 			if err != nil {
 				return err
 			}
@@ -145,31 +141,8 @@ func readStringEncoded(r *bufio.Reader) (string, error) {
 	return string(buf), nil
 }
 
-func getLenEncoding(r *bufio.Reader) (lenType, byte, error) {
-	b, err := r.ReadByte()
-	if err != nil {
-		return 0, 0, err
-	}
-
-	masked := b & 0b00111111
-	var lt lenType
-
-	switch b & 0b11000000 {
-	case 0b00000000:
-		lt = LENGTH_ZERO
-	case 0b01000000:
-		lt = LENGTH_ONE
-	case 0b10000000:
-		lt = LENGTH_FOUR
-	case 0b11000000:
-		lt = LENGTH_SPECIAL
-	}
-
-	return lt, masked, nil
-}
-
 func readLenEncoded(r *bufio.Reader) (lenType, uint32, error) {
-	t, v, err := getLenEncoding(r)
+	t, v, err := readLength(r)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -209,6 +182,29 @@ func readLenEncoded(r *bufio.Reader) (lenType, uint32, error) {
 	default:
 		return 0, 0, errors.New("Unsupported len type")
 	}
+}
+
+func readLength(r *bufio.Reader) (lenType, byte, error) {
+	b, err := r.ReadByte()
+	if err != nil {
+		return 0, 0, err
+	}
+
+	masked := b & 0b00111111
+	var lt lenType
+
+	switch b & 0b11000000 {
+	case 0b00000000:
+		lt = LENGTH_ZERO
+	case 0b01000000:
+		lt = LENGTH_ONE
+	case 0b10000000:
+		lt = LENGTH_FOUR
+	case 0b11000000:
+		lt = LENGTH_SPECIAL
+	}
+
+	return lt, masked, nil
 }
 
 func parseRdb(r *bufio.Reader) (msg, error) {

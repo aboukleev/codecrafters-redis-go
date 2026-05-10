@@ -17,18 +17,7 @@ func main() {
 	dbfilename := flag.CommandLine.String("dbfilename", "", "the name of dbfile")
 	flag.Parse()
 
-	if dir != nil && dbfilename != nil {
-		setConfigParam("dir", *dir)
-		setConfigParam("dbfilename", *dbfilename)
-		f, err := os.Open(*dir + "/" + *dbfilename)
-		if err != nil {
-			fmt.Printf("Error reading rdb file: %v ", err)
-		} else {
-			defer f.Close()
-			loadRdb(bufio.NewReader(f))
-		}
-
-	}
+	loadPersistedState(dir, dbfilename)
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {
@@ -61,5 +50,19 @@ func main() {
 			&sync.Mutex{},
 		}
 		go handleConnection(cl)
+	}
+}
+
+func loadPersistedState(dir *string, dbfilename *string) {
+	if dir != nil && dbfilename != nil {
+		setConfigParam("dir", *dir)
+		setConfigParam("dbfilename", *dbfilename)
+		f, err := os.Open(*dir + "/" + *dbfilename)
+		if err != nil {
+			fmt.Printf("Error reading rdb file: %v\n", err)
+		} else {
+			defer f.Close()
+			loadRdb(bufio.NewReader(f))
+		}
 	}
 }
