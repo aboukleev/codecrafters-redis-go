@@ -4,12 +4,7 @@ import (
 	"strconv"
 )
 
-type sortedSetMember struct {
-	key   string
-	score float64
-}
-
-var sortedSets = make(map[string][]sortedSetMember)
+var sortedSets = make(map[string]map[string]float64)
 
 func init() {
 	zadd.register()
@@ -28,7 +23,16 @@ var zadd = command{
 			return result{}, err
 		}
 		member := args[2]
-		sortedSets[key] = append(sortedSets[key], sortedSetMember{member, score})
-		return result{msg{INT_T, 1, 0}, true, nil}, nil
+		if _, ok := sortedSets[key]; !ok {
+			sortedSets[key] = make(map[string]float64)
+		}
+		if _, ok := sortedSets[key][member]; ok {
+			sortedSets[key][member] = score
+			return result{msg{INT_T, 0, 0}, true, nil}, nil
+		} else {
+			sortedSets[key][member] = score
+			return result{msg{INT_T, 1, 0}, true, nil}, nil
+		}
+
 	},
 }
