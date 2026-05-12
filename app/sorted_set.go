@@ -76,21 +76,28 @@ var zrange = command{
 			return result{}, err
 		}
 		key := args[0]
-		if _, ok := sortedSets[key]; !ok {
+		ms, ok := sortedSets[key]
+		if !ok {
 			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
 		}
 		from, err := strconv.Atoi(args[1])
 		if err != nil {
 			return result{}, err
 		}
-		if from >= len(sortedSets[key]) {
+		if from >= len(ms) {
 			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
+		}
+		if from < 0 {
+			from = max(len(ms)+from, 0)
 		}
 		toIncl, err := strconv.Atoi(args[2])
 		if err != nil {
 			return result{}, err
 		}
-		toIncl = min(toIncl, len(sortedSets[key])-1)
+		if toIncl < 0 {
+			toIncl = max(len(ms)+toIncl, 0)
+		}
+		toIncl = min(toIncl, len(ms)-1)
 		if from > toIncl {
 			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
 		}
@@ -101,7 +108,7 @@ var zrange = command{
 		}
 
 		scored := []mWithSc{}
-		for k, v := range sortedSets[key] {
+		for k, v := range ms {
 			scored = append(scored, mWithSc{k, v})
 		}
 
