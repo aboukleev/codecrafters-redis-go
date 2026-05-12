@@ -11,6 +11,7 @@ func init() {
 	zadd.register()
 	zrank.register()
 	zrange.register()
+	zcard.register()
 }
 
 var zadd = command{
@@ -124,5 +125,16 @@ var zrange = command{
 		}
 
 		return result{msg{ARR_STRING_T, sorted, 0}, false, nil}, nil
+	},
+}
+
+var zcard = command{
+	name: "ZCARD",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "ZCARD", "key"); err != nil {
+			return result{}, err
+		}
+		return result{msg{INT_T, len(sortedSets[args[0]]), 0}, false, nil}, nil
 	},
 }
