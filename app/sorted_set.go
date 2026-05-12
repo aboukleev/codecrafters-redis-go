@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sort"
 	"strconv"
 )
 
@@ -9,6 +10,7 @@ var sortedSets = make(map[string]map[string]float64)
 func init() {
 	zadd.register()
 	zrank.register()
+	zrange.register()
 }
 
 var zadd = command{
@@ -63,5 +65,57 @@ var zrank = command{
 			}
 			return result{msg{INT_T, r, 0}, false, nil}, nil
 		}
+	},
+}
+
+var zrange = command{
+	name: "ZRANGE",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "ZRANGE", "key", "from", "toIncluding"); err != nil {
+			return result{}, err
+		}
+		key := args[0]
+		if _, ok := sortedSets[key]; !ok {
+			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
+		}
+		from, err := strconv.Atoi(args[1])
+		if err != nil {
+			return result{}, err
+		}
+		if from >= len(sortedSets[key]) {
+			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
+		}
+		toIncl, err := strconv.Atoi(args[2])
+		if err != nil {
+			return result{}, err
+		}
+		toIncl = min(toIncl, len(sortedSets[key])-1)
+		if from > toIncl {
+			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
+		}
+
+		type mWithSc struct {
+			member string
+			score  float64
+		}
+
+		scored := []mWithSc{}
+		for k, v := range sortedSets[key] {
+			scored = append(scored, mWithSc{k, v})
+		}
+
+		sort.Slice(scored, func(i int, j int) bool {
+			return scored[i].score < scored[j].score ||
+				(scored[i].score == scored[j].score && scored[i].member < scored[j].member)
+		})
+
+		sorted := make([]string, len(scored[from:toIncl+1]))
+
+		for i, m := range scored[from : toIncl+1] {
+			sorted[i] = m.member
+		}
+
+		return result{msg{ARR_STRING_T, sorted, 0}, false, nil}, nil
 	},
 }
