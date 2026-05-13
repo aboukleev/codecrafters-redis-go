@@ -3,11 +3,14 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 )
 
 var sortedSets = make(map[string]map[string]float64)
+
+var geoSets = make(map[string]map[string]uint64)
 
 func init() {
 	zadd.register()
@@ -71,14 +74,14 @@ var geoadd = command{
 			return result{}, errors.New("Invalid latitude")
 		}
 		member := args[3]
-		if _, ok := sortedSets[key]; !ok {
-			sortedSets[key] = make(map[string]float64)
+		if _, ok := geoSets[key]; !ok {
+			geoSets[key] = make(map[string]uint64)
 		}
-		if _, ok := sortedSets[key][member]; ok {
-			sortedSets[key][member] = lg*100000 + lat
+		if _, ok := geoSets[key][member]; ok {
+			geoSets[key][member] = encode(lat, lg)
 			return result{msg{INT_T, 0, 0}, true, nil}, nil
 		} else {
-			sortedSets[key][member] = lg*100000 + lat
+			geoSets[key][member] = encode(lat, lg)
 			return result{msg{INT_T, 1, 0}, true, nil}, nil
 		}
 
@@ -224,4 +227,45 @@ var zrem = command{
 		}
 
 	},
+}
+
+//encodes long and latitude
+
+const (
+	MIN_LATITUDE  = -85.05112878
+	MAX_LATITUDE  = 85.05112878
+	MIN_LONGITUDE = -180.0
+	MAX_LONGITUDE = 180.0
+
+	LATITUDE_RANGE  = MAX_LATITUDE - MIN_LATITUDE
+	LONGITUDE_RANGE = MAX_LONGITUDE - MIN_LONGITUDE
+)
+
+func spreadInt32ToInt64(v uint32) uint64 {
+	result := uint64(v)
+	result = (result | (result << 16)) & 0x0000FFFF0000FFFF
+	result = (result | (result << 8)) & 0x00FF00FF00FF00FF
+	result = (result | (result << 4)) & 0x0F0F0F0F0F0F0F0F
+	result = (result | (result << 2)) & 0x3333333333333333
+	result = (result | (result << 1)) & 0x5555555555555555
+	return result
+}
+
+func interleave(x, y uint32) uint64 {
+	xSpread := spreadInt32ToInt64(x)
+	ySpread := spreadInt32ToInt64(y)
+	yShifted := ySpread << 1
+	return xSpread | yShifted
+}
+
+func encode(latitude, longitude float64) uint64 {
+	// Normalize to the range 0-2^26
+	normalizedLatitude := math.Pow(2, 26) * (latitude - MIN_LATITUDE) / LATITUDE_RANGE
+	normalizedLongitude := math.Pow(2, 26) * (longitude - MIN_LONGITUDE) / LONGITUDE_RANGE
+
+	// Truncate to integers
+	latInt := uint32(normalizedLatitude)
+	lonInt := uint32(normalizedLongitude)
+
+	return interleave(latInt, lonInt)
 }
