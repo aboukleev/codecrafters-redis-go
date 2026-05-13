@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 )
@@ -12,6 +13,7 @@ func init() {
 	zrank.register()
 	zrange.register()
 	zcard.register()
+	zscore.register()
 }
 
 var zadd = command{
@@ -136,5 +138,26 @@ var zcard = command{
 			return result{}, err
 		}
 		return result{msg{INT_T, len(sortedSets[args[0]]), 0}, false, nil}, nil
+	},
+}
+
+var zscore = command{
+	name: "ZSCORE",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "ZSCORE", "key", "member"); err != nil {
+			return result{}, err
+		}
+		s, ok := sortedSets[args[0]]
+		if !ok {
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
+		}
+		score, ok := s[args[1]]
+		if !ok {
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
+		} else {
+			return result{msg{BULK_STRING_T, fmt.Sprintf("%f", score), 0}, false, nil}, nil
+		}
+
 	},
 }
