@@ -15,6 +15,8 @@ func init() {
 	zcard.register()
 	zscore.register()
 	zrem.register()
+
+	geoadd.register()
 }
 
 var zadd = command{
@@ -38,6 +40,37 @@ var zadd = command{
 			return result{msg{INT_T, 0, 0}, true, nil}, nil
 		} else {
 			sortedSets[key][member] = score
+			return result{msg{INT_T, 1, 0}, true, nil}, nil
+		}
+
+	},
+}
+
+var geoadd = command{
+	name: "GEOADD",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "GEOADD", "key", "longitude", "latitued", "member"); err != nil {
+			return result{}, err
+		}
+		key := args[0]
+		lg, err := strconv.ParseFloat(args[1], 64)
+		if err != nil {
+			return result{}, err
+		}
+		lat, err := strconv.ParseFloat(args[2], 64)
+		if err != nil {
+			return result{}, err
+		}
+		member := args[3]
+		if _, ok := sortedSets[key]; !ok {
+			sortedSets[key] = make(map[string]float64)
+		}
+		if _, ok := sortedSets[key][member]; ok {
+			sortedSets[key][member] = lg*100000 + lat
+			return result{msg{INT_T, 0, 0}, true, nil}, nil
+		} else {
+			sortedSets[key][member] = lg*100000 + lat
 			return result{msg{INT_T, 1, 0}, true, nil}, nil
 		}
 
