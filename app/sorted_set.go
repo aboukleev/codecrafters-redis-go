@@ -156,7 +156,7 @@ var zscore = command{
 		if !ok {
 			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
 		} else {
-			return result{msg{BULK_STRING_T, fmt.Sprintf("%f", score), 0}, false, nil}, nil
+			return result{msg{BULK_STRING_T, fmt.Sprintf("%.12f", score), 0}, false, nil}, nil
 		}
 
 	},
