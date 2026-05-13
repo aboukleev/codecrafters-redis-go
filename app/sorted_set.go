@@ -14,6 +14,7 @@ func init() {
 	zrange.register()
 	zcard.register()
 	zscore.register()
+	zrem.register()
 }
 
 var zadd = command{
@@ -157,6 +158,28 @@ var zscore = command{
 			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
 		} else {
 			return result{msg{BULK_STRING_T, fmt.Sprintf("%.12f", score), 0}, false, nil}, nil
+		}
+
+	},
+}
+
+var zrem = command{
+	name: "ZREM",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "ZSCORE", "key", "member"); err != nil {
+			return result{}, err
+		}
+		s, ok := sortedSets[args[0]]
+		if !ok {
+			return result{msg{INT_T, 0, 0}, false, nil}, nil
+		}
+		_, ok = s[args[1]]
+		if !ok {
+			return result{msg{INT_T, 0, 0}, false, nil}, nil
+		} else {
+			delete(s, args[1])
+			return result{msg{INT_T, 1, 0}, false, nil}, nil
 		}
 
 	},
