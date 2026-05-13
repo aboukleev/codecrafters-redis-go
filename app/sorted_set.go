@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -50,7 +51,7 @@ var geoadd = command{
 	name: "GEOADD",
 	handler: func(cl *client, m msg) (result, error) {
 		args := m.val.([]string)[1:]
-		if err := validateNumOfArgs(args, "GEOADD", "key", "longitude", "latitued", "member"); err != nil {
+		if err := validateNumOfArgs(args, "GEOADD", "key", "longitude", "latitude", "member"); err != nil {
 			return result{}, err
 		}
 		key := args[0]
@@ -58,9 +59,16 @@ var geoadd = command{
 		if err != nil {
 			return result{}, err
 		}
+		if lg < -180 || lg > 180 {
+			return result{}, errors.New("Invalid longitude")
+		}
+
 		lat, err := strconv.ParseFloat(args[2], 64)
 		if err != nil {
 			return result{}, err
+		}
+		if lat < -85.05112878 || lat > 85.05112878 {
+			return result{}, errors.New("Invalid latitude")
 		}
 		member := args[3]
 		if _, ok := sortedSets[key]; !ok {
