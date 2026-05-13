@@ -10,8 +10,6 @@ import (
 
 var sortedSets = make(map[string]map[string]float64)
 
-var geoSets = make(map[string]map[string]uint64)
-
 func init() {
 	zadd.register()
 	zrank.register()
@@ -74,14 +72,14 @@ var geoadd = command{
 			return result{}, errors.New("Invalid latitude")
 		}
 		member := args[3]
-		if _, ok := geoSets[key]; !ok {
-			geoSets[key] = make(map[string]uint64)
+		if _, ok := sortedSets[key]; !ok {
+			sortedSets[key] = make(map[string]float64)
 		}
-		if _, ok := geoSets[key][member]; ok {
-			geoSets[key][member] = encode(lat, lg)
+		if _, ok := sortedSets[key][member]; ok {
+			sortedSets[key][member] = float64(encode(lat, lg))
 			return result{msg{INT_T, 0, 0}, true, nil}, nil
 		} else {
-			geoSets[key][member] = encode(lat, lg)
+			sortedSets[key][member] = float64(encode(lat, lg))
 			return result{msg{INT_T, 1, 0}, true, nil}, nil
 		}
 
