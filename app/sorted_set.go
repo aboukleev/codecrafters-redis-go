@@ -19,6 +19,7 @@ func init() {
 	zrem.register()
 
 	geoadd.register()
+	geopos.register()
 }
 
 var zadd = command{
@@ -83,6 +84,30 @@ var geoadd = command{
 			return result{msg{INT_T, 1, 0}, true, nil}, nil
 		}
 
+	},
+}
+
+var geopos = command{
+	name: "GEOPOS",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "GEOPOS", "key", "location"); err != nil {
+			return result{}, err
+		}
+
+		s, ok := sortedSets[args[0]]
+		if !ok {
+			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
+		}
+		pos, ok := s[args[1]]
+		if !ok {
+			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
+		} else {
+			cs := decode(uint64(pos))
+			return result{msg{ARR_STRING_T,
+				[]string{fmt.Sprintf("%.12f", cs.Longitude), fmt.Sprintf("%.12f", cs.Latitude)},
+				0}, false, nil}, nil
+		}
 	},
 }
 
@@ -266,4 +291,47 @@ func encode(latitude, longitude float64) uint64 {
 	lonInt := uint32(normalizedLongitude)
 
 	return interleave(latInt, lonInt)
+}
+
+//decodes longitude and latitude
+
+type Coordinates struct {
+	Latitude  float64
+	Longitude float64
+}
+
+func compactInt64ToInt32(v uint64) uint32 {
+	result := v & 0x5555555555555555
+	result = (result | (result >> 1)) & 0x3333333333333333
+	result = (result | (result >> 2)) & 0x0F0F0F0F0F0F0F0F
+	result = (result | (result >> 4)) & 0x00FF00FF00FF00FF
+	result = (result | (result >> 8)) & 0x0000FFFF0000FFFF
+	result = (result | (result >> 16)) & 0x00000000FFFFFFFF
+	return uint32(result)
+}
+
+func convertGridNumbersToCoordinates(gridLatitudeNumber, gridLongitudeNumber uint32) Coordinates {
+	// Calculate the grid boundaries
+	gridLatitudeMin := MIN_LATITUDE + LATITUDE_RANGE*(float64(gridLatitudeNumber)/math.Pow(2, 26))
+	gridLatitudeMax := MIN_LATITUDE + LATITUDE_RANGE*(float64(gridLatitudeNumber+1)/math.Pow(2, 26))
+	gridLongitudeMin := MIN_LONGITUDE + LONGITUDE_RANGE*(float64(gridLongitudeNumber)/math.Pow(2, 26))
+	gridLongitudeMax := MIN_LONGITUDE + LONGITUDE_RANGE*(float64(gridLongitudeNumber+1)/math.Pow(2, 26))
+
+	// Calculate the center point of the grid cell
+	latitude := (gridLatitudeMin + gridLatitudeMax) / 2
+	longitude := (gridLongitudeMin + gridLongitudeMax) / 2
+
+	return Coordinates{Latitude: latitude, Longitude: longitude}
+}
+
+func decode(geoCode uint64) Coordinates {
+	// Align bits of both latitude and longitude to take even-numbered position
+	y := geoCode >> 1
+	x := geoCode
+
+	// Compact bits back to 32-bit ints
+	gridLatitudeNumber := compactInt64ToInt32(x)
+	gridLongitudeNumber := compactInt64ToInt32(y)
+
+	return convertGridNumbersToCoordinates(gridLatitudeNumber, gridLongitudeNumber)
 }
