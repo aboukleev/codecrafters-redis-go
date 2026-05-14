@@ -95,14 +95,13 @@ var geopos = command{
 			return result{}, err
 		}
 
-		s, ok := sortedSets[args[0]]
-		if !ok {
-			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
-		}
+		s, okkey := sortedSets[args[0]]
 
 		res := make([]msg, len(args[1:]))
 		for i, v := range args[1:] {
-			if cordenc, ok := s[v]; ok {
+			if !okkey {
+				res[i] = msg{NIL_ARRAY_T, nil, 0}
+			} else if cordenc, ok := s[v]; ok {
 				decoded := decode(uint64(cordenc))
 				res[i] = msg{ARR_STRING_T,
 					[]string{
