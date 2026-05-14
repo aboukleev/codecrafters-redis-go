@@ -99,15 +99,21 @@ var geopos = command{
 		if !ok {
 			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
 		}
-		pos, ok := s[args[1]]
-		if !ok {
-			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
-		} else {
-			cs := decode(uint64(pos))
-			return result{msg{ARR_STRING_T,
-				[]string{fmt.Sprintf("%.12f", cs.Longitude), fmt.Sprintf("%.12f", cs.Latitude)},
-				0}, false, nil}, nil
+
+		res := make([]msg, len(args[1:]))
+		for i, v := range args[1:] {
+			if cordenc, ok := s[v]; ok {
+				decoded := decode(uint64(cordenc))
+				res[i] = msg{ARR_STRING_T,
+					[]string{
+						fmt.Sprintf("%.12f", decoded.Longitude),
+						fmt.Sprintf("%.12f", decoded.Latitude)}, 0}
+			} else {
+				res[i] = msg{NIL_ARRAY_T, nil, 0}
+			}
 		}
+
+		return result{msg{ARRAY_OF_MSG_T, res, 0}, false, nil}, nil
 	},
 }
 
