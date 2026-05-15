@@ -20,6 +20,7 @@ func init() {
 
 	geoadd.register()
 	geopos.register()
+	geodist.register()
 }
 
 var zadd = command{
@@ -113,6 +114,34 @@ var geopos = command{
 		}
 
 		return result{msg{ARRAY_OF_MSG_T, res, 0}, false, nil}, nil
+	},
+}
+
+var geodist = command{
+	name: "GEODIST",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "GEODIST", "key", "location1", "locattion2"); err != nil {
+			return result{}, err
+		}
+
+		s, ok := sortedSets[args[0]]
+		if !ok {
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
+		}
+		l1, ok := s[args[1]]
+		if !ok {
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
+		}
+		cord1 := decode(uint64(l1))
+		l2, ok := s[args[2]]
+		if !ok {
+			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
+		}
+		cord2 := decode(uint64(l2))
+		return result{msg{BULK_STRING_T, fmt.Sprintf("%.5f",
+			hsDist(degPos(cord1.Latitude, cord1.Longitude),
+				degPos(cord2.Latitude, cord2.Longitude))), 0}, false, nil}, nil
 	},
 }
 
@@ -340,3 +369,24 @@ func decode(geoCode uint64) Coordinates {
 
 	return convertGridNumbersToCoordinates(gridLatitudeNumber, gridLongitudeNumber)
 }
+
+// distance between two positions
+func hsDist(p1, p2 pos) float64 {
+	return 2 * rEarth * math.Asin(math.Sqrt(haversine(p2.φ-p1.φ)+
+		math.Cos(p1.φ)*math.Cos(p2.φ)*haversine(p2.ψ-p1.ψ)))
+}
+
+func haversine(θ float64) float64 {
+	return .5 * (1 - math.Cos(θ))
+}
+
+type pos struct {
+	φ float64 // latitude, radians
+	ψ float64 // longitude, radians
+}
+
+func degPos(lat, lon float64) pos {
+	return pos{lat * math.Pi / 180, lon * math.Pi / 180}
+}
+
+const rEarth = 6372797.560856 // m
