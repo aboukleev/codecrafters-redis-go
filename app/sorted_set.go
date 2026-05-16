@@ -21,6 +21,7 @@ func init() {
 	geoadd.register()
 	geopos.register()
 	geodist.register()
+	geosearch.register()
 }
 
 var zadd = command{
@@ -58,30 +59,19 @@ var geoadd = command{
 			return result{}, err
 		}
 		key := args[0]
-		lg, err := strconv.ParseFloat(args[1], 64)
+		coord, err := parseCoordinates(args[1], args[2])
 		if err != nil {
 			return result{}, err
-		}
-		if lg < -180 || lg > 180 {
-			return result{}, errors.New("Invalid longitude")
-		}
-
-		lat, err := strconv.ParseFloat(args[2], 64)
-		if err != nil {
-			return result{}, err
-		}
-		if lat < -85.05112878 || lat > 85.05112878 {
-			return result{}, errors.New("Invalid latitude")
 		}
 		member := args[3]
 		if _, ok := sortedSets[key]; !ok {
 			sortedSets[key] = make(map[string]float64)
 		}
 		if _, ok := sortedSets[key][member]; ok {
-			sortedSets[key][member] = float64(encode(lat, lg))
+			sortedSets[key][member] = float64(encode(coord))
 			return result{msg{INT_T, 0, 0}, true, nil}, nil
 		} else {
-			sortedSets[key][member] = float64(encode(lat, lg))
+			sortedSets[key][member] = float64(encode(coord))
 			return result{msg{INT_T, 1, 0}, true, nil}, nil
 		}
 
@@ -114,6 +104,43 @@ var geopos = command{
 		}
 
 		return result{msg{ARRAY_OF_MSG_T, res, 0}, false, nil}, nil
+	},
+}
+
+// GEOSEARCH places FROMLONLAT 2 48 BYRADIUS 100 m
+var geosearch = command{
+	name: "GEOSEARCH",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "GEOSEARCH", "key",
+			"FROMLONLAT", "longitude", "latitude",
+			"BYRADIUS", "radisus", "unit"); err != nil {
+			return result{}, err
+		}
+		s, ok := sortedSets[args[0]]
+		if !ok {
+			return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
+		}
+
+		center, err := parseCoordinates(args[2], args[3])
+		if err != nil {
+			return result{}, err
+		}
+
+		distM, err := parseDistance(args[5], args[6])
+		if err != nil {
+			return result{}, err
+		}
+
+		res := []string{}
+		for k, v := range s {
+			c := decode(uint64(v))
+			if hsDist(degPos(center.Latitude, center.Longitude), degPos(c.Latitude, c.Latitude)) <= distM {
+				res = append(res, k)
+			}
+		}
+
+		return result{msg{ARR_STRING_T, res, 0}, false, nil}, nil
 	},
 }
 
@@ -315,10 +342,10 @@ func interleave(x, y uint32) uint64 {
 	return xSpread | yShifted
 }
 
-func encode(latitude, longitude float64) uint64 {
+func encode(coord Coordinates) uint64 {
 	// Normalize to the range 0-2^26
-	normalizedLatitude := math.Pow(2, 26) * (latitude - MIN_LATITUDE) / LATITUDE_RANGE
-	normalizedLongitude := math.Pow(2, 26) * (longitude - MIN_LONGITUDE) / LONGITUDE_RANGE
+	normalizedLatitude := math.Pow(2, 26) * (coord.Latitude - MIN_LATITUDE) / LATITUDE_RANGE
+	normalizedLongitude := math.Pow(2, 26) * (coord.Longitude - MIN_LONGITUDE) / LONGITUDE_RANGE
 
 	// Truncate to integers
 	latInt := uint32(normalizedLatitude)
@@ -387,6 +414,42 @@ type pos struct {
 
 func degPos(lat, lon float64) pos {
 	return pos{lat * math.Pi / 180, lon * math.Pi / 180}
+}
+
+func parseCoordinates(longit, latit string) (Coordinates, error) {
+	lg, err := strconv.ParseFloat(longit, 64)
+	if err != nil {
+		return Coordinates{}, err
+	}
+	if lg < -180 || lg > 180 {
+		return Coordinates{}, errors.New("Invalid longitude")
+	}
+
+	lat, err := strconv.ParseFloat(latit, 64)
+	if err != nil {
+		return Coordinates{}, err
+	}
+	if lat < -85.05112878 || lat > 85.05112878 {
+		return Coordinates{}, errors.New("Invalid latitude")
+	}
+	return Coordinates{lat, lg}, nil
+}
+
+// returns dist in meters
+// unit suuported m, km
+func parseDistance(distance, unit string) (float64, error) {
+	d, err := strconv.ParseFloat(distance, 64)
+	if err != nil {
+		return 0, err
+	}
+	switch unit {
+	case "m":
+		return d, nil
+	case "km":
+		return d * 1000.0, nil
+	default:
+		return 0, errors.New("Unsupported unit length " + unit)
+	}
 }
 
 const rEarth = 6372797.560856 // m
