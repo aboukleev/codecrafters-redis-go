@@ -42,6 +42,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 		&sync.Mutex{},
 		false,
 		users["default"],
+		authenticatedByDefault(),
 	}
 
 	go handleConnection(masterCl)

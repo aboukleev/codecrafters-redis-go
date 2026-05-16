@@ -67,7 +67,7 @@ func handleRequest(m msg, cl *client) error {
 		return fmt.Errorf("ERR Command %s not supported", name)
 	}
 
-	if !cmd.allowUnauthenticated && !cl.user.authenticated {
+	if !cmd.allowUnauthenticated && !cl.authenticated {
 		return errors.New("NOAUTH Authentication required.")
 	}
 

@@ -9,17 +9,15 @@ import (
 )
 
 type user struct {
-	name          string
-	props         map[string][]string
-	propsNames    []string
-	authenticated bool
+	name       string
+	props      map[string][]string
+	propsNames []string
 }
 
 var users = make(map[string]*user)
 
 func init() {
 	addUserProp("default", "flags", []string{"nopass"})
-	users["default"].authenticated = true
 	addUserProp("default", "passwords", []string{})
 
 	acl.register()
@@ -61,7 +59,7 @@ var acl = command{
 			if strings.HasPrefix(prop, ">") {
 				addUserProp(uname, "passwords", []string{getHash(prop[1:])})
 				removeFlag(uname, "nopass")
-				users[uname].authenticated = false
+				cl.authenticated = true
 			}
 			return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 		default:
@@ -90,7 +88,7 @@ var auth = command{
 		}
 		if slices.Contains(pwds, getHash(args[1])) {
 			cl.user = u
-			cl.user.authenticated = true
+			cl.authenticated = true
 			return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 		} else {
 			return result{msg{ERROR_T, errors.New(errMsg), 0}, false, nil}, nil
@@ -99,12 +97,16 @@ var auth = command{
 	},
 }
 
+func authenticatedByDefault() bool {
+	return slices.Contains(users["default"].props["flags"], "nopass")
+}
+
 func addUserProp(uname string, name string, value []string) {
 	if u, ok := users[uname]; !ok {
 		props := make(map[string][]string)
 		props[name] = value
 		propNames := []string{name}
-		users[uname] = &user{uname, props, propNames, false}
+		users[uname] = &user{uname, props, propNames}
 	} else {
 		if _, ok := u.props[name]; !ok {
 			u.propsNames = append(u.propsNames, name)

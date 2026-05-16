@@ -47,6 +47,7 @@ type client struct {
 	lock          *sync.Mutex
 	subscribeMode bool
 	*user
+	authenticated bool
 }
 
 func (c *client) String() string {

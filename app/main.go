@@ -50,6 +50,7 @@ func main() {
 			&sync.Mutex{},
 			false,
 			users["default"],
+			authenticatedByDefault(),
 		}
 		go handleConnection(cl)
 	}
