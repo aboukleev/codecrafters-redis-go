@@ -46,7 +46,7 @@ type client struct {
 	respChannel   chan msg
 	lock          *sync.Mutex
 	subscribeMode bool
-	user
+	*user
 }
 
 func (c *client) String() string {

@@ -8,14 +8,24 @@ type user struct {
 	propsNames []string
 }
 
-var users = make(map[string]user)
+var users = make(map[string]*user)
 
 func init() {
-	props := make(map[string][]string)
-	props["flags"] = []string{"nopass"}
-	props["passwords"] = []string{}
-	users["default"] = user{"default", props, []string{"flags", "passwords"}}
+	addUserProp("default", "flags", []string{"nopass"})
+	addUserProp("default", "passwords", []string{})
 	acl.register()
+}
+
+func addUserProp(uname string, name string, value []string) {
+	if u, ok := users[uname]; !ok {
+		props := make(map[string][]string)
+		props[name] = value
+		propNames := []string{name}
+		users[uname] = &user{uname, props, propNames}
+	} else {
+		u.props[name] = value
+		u.propsNames = append(u.propsNames, name)
+	}
 }
 
 var acl = command{
