@@ -10,6 +10,7 @@ func init() {
 	multi.register()
 	exec.register()
 	discard.register()
+	watch.register()
 }
 
 var multi = command{
@@ -65,5 +66,19 @@ var discard = command{
 		fmt.Printf("%v. Discarded transaction.\n", cl)
 		cl.transaction = transaction{}
 		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+	},
+}
+
+var watch = command{
+	name: "WATCH",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "WATCH", "key"); err != nil {
+			return result{}, err
+		}
+		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+	},
+	transactionHandler: func(cl *client, m msg) (result, error) {
+		return result{}, errors.New("ERR WATCH after MULTI")
 	},
 }
