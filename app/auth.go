@@ -3,6 +3,8 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"slices"
 	"strings"
 )
 
@@ -17,38 +19,9 @@ var users = make(map[string]*user)
 func init() {
 	addUserProp("default", "flags", []string{"nopass"})
 	addUserProp("default", "passwords", []string{})
+
 	acl.register()
-}
-
-func addUserProp(uname string, name string, value []string) {
-	if u, ok := users[uname]; !ok {
-		props := make(map[string][]string)
-		props[name] = value
-		propNames := []string{name}
-		users[uname] = &user{uname, props, propNames}
-	} else {
-		if _, ok := u.props[name]; !ok {
-			u.propsNames = append(u.propsNames, name)
-		}
-		u.props[name] = value
-	}
-}
-
-func removeFlag(uname string, name string) {
-	u, ok := users[uname]
-	if !ok {
-		return
-	}
-	flags, ok1 := u.props["flags"]
-	if ok1 {
-		newFlags := []string{}
-		for i := range flags {
-			if flags[i] != name {
-				newFlags = append(newFlags, flags[i])
-			}
-		}
-		u.props["flags"] = newFlags
-	}
+	auth.register()
 }
 
 var acl = command{
@@ -91,6 +64,63 @@ var acl = command{
 			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
 		}
 	},
+}
+
+var auth = command{
+	name: "AUTH",
+	handler: func(cl *client, m msg) (result, error) {
+		args := m.val.([]string)[1:]
+		if err := validateNumOfArgs(args, "AUTH", "user", "pwd"); err != nil {
+			return result{}, err
+		}
+		errMsg := "WRONGPASS invalid username-password pair or user is disabled."
+		name := args[0]
+		u, ok := users[name]
+		if !ok {
+			return result{}, errors.New(errMsg)
+		}
+		pwds, ok := u.props["passwords"]
+		if !ok {
+			return result{}, errors.New(errMsg)
+		}
+		if slices.Contains(pwds, getHash(args[1])) {
+			return result{msg{STRING_T, "OK", 0}, false, nil}, nil
+		} else {
+			return result{msg{ERROR_T, errors.New(errMsg), 0}, false, nil}, nil
+		}
+
+	},
+}
+
+func addUserProp(uname string, name string, value []string) {
+	if u, ok := users[uname]; !ok {
+		props := make(map[string][]string)
+		props[name] = value
+		propNames := []string{name}
+		users[uname] = &user{uname, props, propNames}
+	} else {
+		if _, ok := u.props[name]; !ok {
+			u.propsNames = append(u.propsNames, name)
+		}
+		u.props[name] = value
+	}
+}
+
+func removeFlag(uname string, name string) {
+	u, ok := users[uname]
+	if !ok {
+		return
+	}
+	flags, ok1 := u.props["flags"]
+	if ok1 {
+		newFlags := []string{}
+		for i := range flags {
+			if flags[i] != name {
+				newFlags = append(newFlags, flags[i])
+			}
+		}
+		u.props["flags"] = newFlags
+	}
 }
 
 func getHash(pwd string) string {
