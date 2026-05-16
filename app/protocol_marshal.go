@@ -100,7 +100,7 @@ func marshalSimpleString(str string, wr io.Writer) (int, error) {
 }
 
 func marshalError(err error, wr io.Writer) (int, error) {
-	return writeFully(wr, fmt.Appendf(nil, "-ERR %v\r\n", err))
+	return writeFully(wr, fmt.Appendf(nil, "-%v\r\n", err))
 }
 
 func marshalRdb(rdb []byte, wr io.Writer) (int, error) {
