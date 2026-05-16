@@ -70,7 +70,7 @@ func generateId(key string, id string) (int64, int, error) {
 	if ok {
 		l, ok := el.([]storedStreamItem)
 		if !ok {
-			return 0, 0, errors.New("Element of bad type in stream")
+			return 0, 0, errors.New("ERR Element of bad type in stream")
 		}
 		if len(l) > 0 {
 			lastEl := l[len(l)-1]
@@ -84,7 +84,7 @@ func generateId(key string, id string) (int64, int, error) {
 		return 0, 0, err
 	}
 	if timestamp == 0 && seq == 0 {
-		return 0, 0, errors.New("The ID specified in XADD must be greater than 0-0")
+		return 0, 0, errors.New("ERR The ID specified in XADD must be greater than 0-0")
 	}
 	if timestamp == -1 {
 		timestamp = time.Now().UnixMilli()
@@ -100,7 +100,7 @@ func generateId(key string, id string) (int64, int, error) {
 	}
 
 	if timestamp < lastTimestamp || (timestamp == lastTimestamp && seq <= lastSeq) {
-		return 0, 0, errors.New("The ID specified in XADD is equal or smaller than the target stream top item")
+		return 0, 0, errors.New("ERR The ID specified in XADD is equal or smaller than the target stream top item")
 	}
 
 	return timestamp, seq, nil
@@ -168,7 +168,7 @@ var xrange = command{
 		}
 		items, ok := s.([]storedStreamItem)
 		if !ok {
-			return result{}, errors.New("Bad type in stream key")
+			return result{}, errors.New("ERR Bad type in stream key")
 		}
 		if len(items) == 0 {
 			return result{msg{ARR_STRING_T, []string{}, 0}, false, nil}, nil
@@ -212,7 +212,7 @@ var xread = command{
 		args := m.val.([]string)[1:]
 		wr := cl.conn
 		if len(args) == 0 {
-			return result{}, errors.New("XREAD requires at least 3 params")
+			return result{}, errors.New("ERR XREAD requires at least 3 params")
 		}
 		isBlocking := (strings.ToUpper(args[0]) == "BLOCK")
 
@@ -252,7 +252,7 @@ var xread = command{
 				}
 				items, ok := s.([]storedStreamItem)
 				if !ok {
-					return result{}, errors.New("Bad type in stream key")
+					return result{}, errors.New("ERR Bad type in stream key")
 				}
 				if len(items) == 0 {
 					if _, err := marshalEmptyArray(wr); err != nil {
@@ -355,7 +355,7 @@ func getItemsAfterBlocking(key string, id string, timeout int) ([]storedStreamIt
 		}
 		items, ok := s.([]storedStreamItem)
 		if !ok {
-			return nil, errors.New("Bad type in stream key")
+			return nil, errors.New("ERR Bad type in stream key")
 		}
 		found, err := getItemsAfter(items, startTimestamp, startSeq)
 		if err != nil {

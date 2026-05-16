@@ -58,7 +58,7 @@ func parseMsg(r *bufio.Reader) (msg, error) {
 			continue
 		}
 	}
-	return msg{}, errors.New("Timeout reading a parsable message")
+	return msg{}, errors.New("ERR Timeout reading a parsable message")
 }
 
 func parseSimpleString(r *bufio.Reader) (string, int, error) {
@@ -90,7 +90,7 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
 			return nil, 0, err
 		}
 		if fb != '$' {
-			return nil, 0, errors.New("Array of bulk strings contains not a bulk string.")
+			return nil, 0, errors.New("ERR Array of bulk strings contains not a bulk string.")
 		}
 		str, b, err := parseBulkString(r)
 		if err != nil {
@@ -101,7 +101,7 @@ func parseArrayOfBulkStrings(r *bufio.Reader) ([]string, int, error) {
 	}
 	if len(args) < int(length) {
 
-		return nil, 0, errors.New("Less array elements read than specified")
+		return nil, 0, errors.New("ERR Less array elements read than specified")
 	}
 	return args, gotBytes, nil
 }
@@ -117,7 +117,7 @@ func readString(r *bufio.Reader) (string, error) {
 		return "", err
 	}
 	if b != '\n' {
-		return "", errors.New("String should be ended in \r\n")
+		return "", errors.New("ERR String should be ended in \r\n")
 	}
 	return str[:len(str)-1], nil
 }
@@ -140,10 +140,10 @@ func parseBulkString(r *bufio.Reader) (string, int, error) {
 		return "", 0, err
 	}
 	if n < int(length+2) {
-		return "", 0, errors.New("Incorrect length string")
+		return "", 0, errors.New("ERR Incorrect length string")
 	}
 	if buf[length] != '\r' || buf[length+1] != '\n' {
-		return "", 0, errors.New("Incorrect delimiter")
+		return "", 0, errors.New("ERR Incorrect delimiter")
 	}
 	return string(buf[:len(buf)-2]),
 		1 + len(strconv.Itoa(length)) + 2 + length + 2, //$1234\r\nstring\r\n
@@ -152,7 +152,7 @@ func parseBulkString(r *bufio.Reader) (string, int, error) {
 
 func validateNumOfArgs(args []string, command string, requiredArgNames ...string) error {
 	if len(args) < len(requiredArgNames) {
-		return fmt.Errorf("%s requires args: %v", command, requiredArgNames)
+		return fmt.Errorf("ERR %s requires args: %v", command, requiredArgNames)
 	} else {
 		return nil
 	}

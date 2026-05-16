@@ -29,7 +29,7 @@ func marshal(m msg, wr io.Writer) (int, error) {
 	case ARRAY_OF_MSG_T:
 		return marshalArrayOfMsgs(m.val.([]msg), wr)
 	default:
-		return 0, errors.New("Cannot marshal this type of message")
+		return 0, errors.New("ERR Cannot marshal this type of message")
 	}
 }
 

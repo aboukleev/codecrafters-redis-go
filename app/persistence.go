@@ -25,7 +25,7 @@ func loadRdb(r *bufio.Reader) error {
 		return err
 	}
 	if "REDIS00" != string(buf[0:7]) {
-		return errors.New("Not a REDIS file")
+		return errors.New("ERR Not a REDIS file")
 	}
 
 	for {
@@ -75,7 +75,7 @@ func readAndStoreValueWithExpiry(r *bufio.Reader, timeUnit time.Duration) error 
 	} else if timeUnit == time.Second {
 		bufSize = 4
 	} else {
-		return errors.New("Not supported time unit ")
+		return errors.New("ERR Not supported time unit ")
 	}
 	buf := make([]byte, bufSize)
 	_, err := io.ReadFull(r, buf)
@@ -114,7 +114,7 @@ func readValue(valType byte, r *bufio.Reader) (string, string, error) {
 		fmt.Printf("Key: %s value: %s\n", k, v)
 		return k, v, nil
 	default:
-		return "", "", errors.New("Value type not supported")
+		return "", "", errors.New("ERR Value type not supported")
 	}
 }
 
@@ -185,7 +185,7 @@ func readLenEncoded(r *bufio.Reader) (lenType, uint32, error) {
 		}
 		return LENGTH_SPECIAL, binary.BigEndian.Uint32(buf), nil
 	default:
-		return 0, 0, errors.New("Unsupported len type")
+		return 0, 0, errors.New("ERR Unsupported len type")
 	}
 }
 
@@ -218,7 +218,7 @@ func parseRdb(r *bufio.Reader) (msg, error) {
 		return msg{}, err
 	}
 	if lb != '$' {
-		return msg{}, errors.New("Bad RDB file start: " + string(lb))
+		return msg{}, errors.New("ERR Bad RDB file start: " + string(lb))
 	}
 	lStr, err := readString(r)
 	if err != nil {

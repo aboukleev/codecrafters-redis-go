@@ -17,7 +17,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 
 	hp := strings.Split(replicaArg, " ")
 	if len(hp) < 2 {
-		return errors.New("Cannot parse host port in --replicaof flag")
+		return errors.New("ERR Cannot parse host port in --replicaof flag")
 	}
 	masterHost := hp[0]
 	mp, err := strconv.Atoi(hp[1])

@@ -186,7 +186,7 @@ func getListFromStorage(key string) ([]string, error) {
 	}
 	list, ok = v.([]string)
 	if !ok {
-		return nil, errors.New("Not a list in key")
+		return nil, errors.New("ERR Not a list in key")
 	}
 	return list, nil
 }

@@ -21,14 +21,14 @@ var multi = command{
 		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 	},
 	transactionHandler: func(cl *client, m msg) (result, error) {
-		return result{}, errors.New("MULTI after MULTI")
+		return result{}, errors.New("ERR MULTI after MULTI")
 	},
 }
 
 var exec = command{
 	name: "EXEC",
 	handler: func(cl *client, m msg) (result, error) {
-		return result{}, errors.New("EXEC without MULTI")
+		return result{}, errors.New("ERR EXEC without MULTI")
 	},
 	transactionHandler: func(cl *client, m msg) (result, error) {
 		fmt.Printf("%v. Executing transaction\n", cl)
@@ -59,7 +59,7 @@ func commit(cmds []msg, cl *client) result {
 var discard = command{
 	name: "DISCARD",
 	handler: func(cl *client, m msg) (result, error) {
-		return result{}, errors.New("DISCARD without MULTI")
+		return result{}, errors.New("ERR DISCARD without MULTI")
 	},
 	transactionHandler: func(cl *client, m msg) (result, error) {
 		fmt.Printf("%v. Discarded transaction.\n", cl)

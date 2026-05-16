@@ -84,15 +84,15 @@ func increment(v item) (string, error) {
 		return "1", nil
 	}
 	if v.valType != "string" {
-		return "0", errors.New("value is not an integer or out of range")
+		return "0", errors.New("ERR Value is not an integer or out of range")
 	}
 	if iStr, ok := v.val.(string); ok {
 		i, err := strconv.Atoi(iStr)
 		if err != nil {
-			return "0", errors.New("value is not an integer or out of range")
+			return "0", errors.New("ERR Value is not an integer or out of range")
 		} else {
 			return strconv.FormatInt(int64(i+1), 10), nil
 		}
 	}
-	return "0", errors.New("value is not an integer or out of range")
+	return "0", errors.New("ERR Value is not an integer or out of range")
 }

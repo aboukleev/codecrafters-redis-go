@@ -422,7 +422,7 @@ func parseCoordinates(longit, latit string) (Coordinates, error) {
 		return Coordinates{}, err
 	}
 	if lg < -180 || lg > 180 {
-		return Coordinates{}, errors.New("Invalid longitude")
+		return Coordinates{}, errors.New("ERR Invalid longitude")
 	}
 
 	lat, err := strconv.ParseFloat(latit, 64)
@@ -430,7 +430,7 @@ func parseCoordinates(longit, latit string) (Coordinates, error) {
 		return Coordinates{}, err
 	}
 	if lat < -85.05112878 || lat > 85.05112878 {
-		return Coordinates{}, errors.New("Invalid latitude")
+		return Coordinates{}, errors.New("ERR Invalid latitude")
 	}
 	return Coordinates{lat, lg}, nil
 }
@@ -448,7 +448,7 @@ func parseDistance(distance, unit string) (float64, error) {
 	case "km":
 		return d * 1000.0, nil
 	default:
-		return 0, errors.New("Unsupported unit length " + unit)
+		return 0, errors.New("ERR Unsupported unit length " + unit)
 	}
 }
 

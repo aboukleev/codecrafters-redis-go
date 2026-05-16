@@ -56,15 +56,15 @@ func handleConnection(cl *client) {
 func handleRequest(m msg, cl *client) error {
 	fmt.Printf("%v. Handle command in msg: %v %v\n", cl, m.msgType, m.val)
 	if m.msgType != ARR_STRING_T {
-		return errors.New("Command must be array of strings")
+		return errors.New("ERR Command must be array of strings")
 	}
 	if len(m.val.([]string)) == 0 {
-		return errors.New("Command must have name")
+		return errors.New("ERR Command must have name")
 	}
 	name := strings.ToUpper(m.val.([]string)[0])
 	cmd, ok := commands[name]
 	if !ok {
-		return fmt.Errorf("Command %s not supported", name)
+		return fmt.Errorf("ERR Command %s not supported", name)
 	}
 
 	//handle command
