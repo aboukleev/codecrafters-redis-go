@@ -79,6 +79,6 @@ var watch = command{
 		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 	},
 	transactionHandler: func(cl *client, m msg) (result, error) {
-		return result{}, errors.New("ERR watch not allowed")
+		return result{}, errors.New("ERR watch not allowed inside multi")
 	},
 }
