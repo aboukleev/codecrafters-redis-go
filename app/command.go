@@ -14,8 +14,9 @@ type handler func(cl *client, m msg) (result, error)
 type command struct {
 	name string
 	handler
-	transactionHandler handler
-	subscribeMode      bool
+	transactionHandler   handler
+	subscribeMode        bool
+	allowUnauthenticated bool
 }
 
 var commands = map[string]command{}
