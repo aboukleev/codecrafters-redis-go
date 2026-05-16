@@ -4,13 +4,15 @@ import "strings"
 
 type user struct {
 	name  string
-	flags map[string]string
+	props map[string][]string
 }
 
 var users = make(map[string]user)
 
 func init() {
-	users["default"] = user{name: "default"}
+	props := make(map[string][]string)
+	props["flags"] = []string{}
+	users["default"] = user{"default", props}
 	acl.register()
 }
 
@@ -25,6 +27,21 @@ var acl = command{
 		switch subc {
 		case "WHOAMI":
 			return result{msg{BULK_STRING_T, cl.user.name, 0}, false, nil}, nil
+		case "GETUSER":
+			if err := validateNumOfArgs(args, "ACL", "GETUSER", "user"); err != nil {
+				return result{}, err
+			}
+			name := args[1]
+			user, ok := users[name]
+			if !ok {
+				return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
+			}
+			resp := []msg{}
+			for k, v := range user.props {
+				resp = append(resp, msg{BULK_STRING_T, k, 0})
+				resp = append(resp, msg{ARR_STRING_T, v, 0})
+			}
+			return result{msg{ARRAY_OF_MSG_T, resp, 0}, false, nil}, nil
 		default:
 			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
 		}
