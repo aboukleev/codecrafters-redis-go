@@ -3,8 +3,9 @@ package main
 import "strings"
 
 type user struct {
-	name  string
-	props map[string][]string
+	name       string
+	props      map[string][]string
+	propsNames []string
 }
 
 var users = make(map[string]user)
@@ -13,7 +14,7 @@ func init() {
 	props := make(map[string][]string)
 	props["flags"] = []string{"nopass"}
 	props["passwords"] = []string{}
-	users["default"] = user{"default", props}
+	users["default"] = user{"default", props, []string{"flags", "passwords"}}
 	acl.register()
 }
 
@@ -38,9 +39,9 @@ var acl = command{
 				return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
 			}
 			resp := []msg{}
-			for k, v := range user.props {
+			for _, k := range user.propsNames {
 				resp = append(resp, msg{BULK_STRING_T, k, 0})
-				resp = append(resp, msg{ARR_STRING_T, v, 0})
+				resp = append(resp, msg{ARR_STRING_T, user.props[k], 0})
 			}
 			return result{msg{ARRAY_OF_MSG_T, resp, 0}, false, nil}, nil
 		default:
