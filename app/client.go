@@ -31,8 +31,9 @@ func (r role) String() string {
 }
 
 type transaction struct {
-	inprogress bool
-	queue      []msg
+	inprogress  bool
+	queue       []msg
+	watchedKeys map[string]time.Time
 }
 
 type client struct {

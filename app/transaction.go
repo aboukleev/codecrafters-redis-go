@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 func init() {
@@ -33,6 +34,13 @@ var exec = command{
 	},
 	transactionHandler: func(cl *client, m msg) (result, error) {
 		fmt.Printf("%v. Executing transaction\n", cl)
+		for k, v := range cl.transaction.watchedKeys {
+			if isChangedSince(k, v) {
+				fmt.Printf("%v. Watched var %s changed in another transaction. Discarding transaction.\n", cl, k)
+				cl.transaction = transaction{}
+				return result{msg{NIL_ARRAY_T, nil, 0}, false, nil}, nil
+			}
+		}
 		res := commit(cl.transaction.queue, cl)
 		cl.transaction = transaction{}
 		return res, nil
@@ -75,6 +83,13 @@ var watch = command{
 		args := m.val.([]string)[1:]
 		if err := validateNumOfArgs(args, "WATCH", "key"); err != nil {
 			return result{}, err
+		}
+		keys := args[0:]
+		if cl.transaction.watchedKeys == nil {
+			cl.transaction.watchedKeys = make(map[string]time.Time)
+		}
+		for i := range keys {
+			cl.transaction.watchedKeys[keys[i]] = time.Now()
 		}
 		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 	},

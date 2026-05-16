@@ -8,9 +8,10 @@ import (
 var MAX_TIME time.Time = time.Unix(1<<63-62135596801, 999999999)
 
 type item struct {
-	val     any
-	expiry  time.Time
-	valType string
+	val        any
+	expiry     time.Time
+	valType    string
+	updateTime time.Time
 }
 
 type block struct {
@@ -47,7 +48,7 @@ func getFromStorage(key string, valType string) (any, bool) {
 func store(key string, val any, typpe string) {
 	storageLock.Lock()
 	defer storageLock.Unlock()
-	vals[key] = item{val, MAX_TIME, typpe}
+	vals[key] = item{val, MAX_TIME, typpe, time.Now()}
 	go wakeupBlocked(key)
 }
 
@@ -58,7 +59,7 @@ func computeAndStore(key string, f func(item) (string, error)) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	vals[key] = item{newVal, MAX_TIME, "string"}
+	vals[key] = item{newVal, MAX_TIME, "string", time.Now()}
 	go wakeupBlocked(key)
 	return newVal, nil
 }
@@ -66,7 +67,7 @@ func computeAndStore(key string, f func(item) (string, error)) (string, error) {
 func storeWithExpiry(key string, val any, typpe string, expiry time.Time) {
 	storageLock.Lock()
 	defer storageLock.Unlock()
-	vals[key] = item{val, expiry, typpe}
+	vals[key] = item{val, expiry, typpe, time.Now()}
 	go wakeupBlocked(key)
 }
 
@@ -138,6 +139,14 @@ func getStoredKeys() []string {
 		i += 1
 	}
 	return keys
+}
+
+func isChangedSince(key string, since time.Time) bool {
+	if v, ok := vals[key]; ok {
+		return v.updateTime.After(since)
+	} else {
+		return false
+	}
 }
 
 var typeCmd = command{
