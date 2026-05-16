@@ -126,20 +126,16 @@ var geosearch = command{
 		if err != nil {
 			return result{}, err
 		}
-		fmt.Printf("center %.12f %12f \n", center.Latitude, center.Latitude)
 
 		distM, err := parseDistance(args[5], args[6])
 		if err != nil {
 			return result{}, err
 		}
-		fmt.Printf("meters %.12f \n", distM)
 
 		res := []string{}
 		for k, v := range s {
 			c := decode(uint64(v))
-			dist := hsDist(degPos(center.Latitude, center.Longitude), degPos(c.Latitude, c.Latitude))
-			fmt.Printf("%s coord %.12f %12f. Dist from center: %.12f\n", k, c.Latitude, c.Latitude, dist)
-			if hsDist(degPos(center.Latitude, center.Longitude), degPos(c.Latitude, c.Latitude)) <= distM {
+			if hsDist(degPos(center.Latitude, center.Longitude), degPos(c.Latitude, c.Longitude)) <= distM {
 				res = append(res, k)
 			}
 		}

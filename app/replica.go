@@ -41,6 +41,7 @@ func startReplica(replicaArg string, replicaPort int) error {
 		make(chan msg),
 		&sync.Mutex{},
 		false,
+		users["default"],
 	}
 
 	go handleConnection(masterCl)
