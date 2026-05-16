@@ -12,6 +12,7 @@ func init() {
 	exec.register()
 	discard.register()
 	watch.register()
+	unwatch.register()
 }
 
 var multi = command{
@@ -95,5 +96,13 @@ var watch = command{
 	},
 	transactionHandler: func(cl *client, m msg) (result, error) {
 		return result{}, errors.New("ERR watch not allowed inside multi")
+	},
+}
+
+var unwatch = command{
+	name: "UNWATCH",
+	handler: func(cl *client, m msg) (result, error) {
+		cl.transaction.watchedKeys = nil
+		return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 	},
 }
