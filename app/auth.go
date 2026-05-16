@@ -12,6 +12,7 @@ var users = make(map[string]user)
 func init() {
 	props := make(map[string][]string)
 	props["flags"] = []string{"nopass"}
+	props["passwords"] = []string{}
 	users["default"] = user{"default", props}
 	acl.register()
 }
