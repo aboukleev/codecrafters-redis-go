@@ -72,7 +72,7 @@ func handleRequest(m msg, cl *client) error {
 	var err error
 
 	if cl.subscribeMode && !cmd.subscribeMode {
-		return fmt.Errorf("can't execute '%s' in subscribe mode", name)
+		return fmt.Errorf("ERR can't execute '%s' in subscribe mode", name)
 	}
 
 	if cl.transaction.inprogress {
