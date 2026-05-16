@@ -1,6 +1,10 @@
 package main
 
-import "strings"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+)
 
 type user struct {
 	name       string
@@ -23,8 +27,27 @@ func addUserProp(uname string, name string, value []string) {
 		propNames := []string{name}
 		users[uname] = &user{uname, props, propNames}
 	} else {
+		if _, ok := u.props[name]; !ok {
+			u.propsNames = append(u.propsNames, name)
+		}
 		u.props[name] = value
-		u.propsNames = append(u.propsNames, name)
+	}
+}
+
+func removeFlag(uname string, name string) {
+	u, ok := users[uname]
+	if !ok {
+		return
+	}
+	flags, ok1 := u.props["flags"]
+	if ok1 {
+		newFlags := []string{}
+		for i := range flags {
+			if flags[i] != name {
+				newFlags = append(newFlags, flags[i])
+			}
+		}
+		u.props["flags"] = newFlags
 	}
 }
 
@@ -54,8 +77,23 @@ var acl = command{
 				resp = append(resp, msg{ARR_STRING_T, user.props[k], 0})
 			}
 			return result{msg{ARRAY_OF_MSG_T, resp, 0}, false, nil}, nil
+		case "SETUSER":
+			if err := validateNumOfArgs(args, "ACL", "SETUSER", "user", "prop"); err != nil {
+				return result{}, err
+			}
+			prop := args[2]
+			if strings.HasPrefix(prop, ">") {
+				addUserProp(args[1], "passwords", []string{getHash(prop[1:])})
+				removeFlag(args[1], "nopass")
+			}
+			return result{msg{STRING_T, "OK", 0}, false, nil}, nil
 		default:
 			return result{msg{NIL_BULK_STRING_T, nil, 0}, false, nil}, nil
 		}
 	},
+}
+
+func getHash(pwd string) string {
+	h := sha256.Sum256([]byte(pwd))
+	return hex.EncodeToString(h[:])
 }
