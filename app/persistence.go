@@ -45,7 +45,7 @@ func startAofReplication() {
 			return
 		}
 
-		fname, ok := getConfigParam("appendfilename")
+		appendfilename, ok := getConfigParam("appendfilename")
 		if !ok {
 			return
 		}
@@ -55,7 +55,8 @@ func startAofReplication() {
 			fmt.Printf("Error accessing or creating AOF dir %s: %v\n", path, err)
 		}
 
-		filepath := path + "/" + fname + ".1.incr.aof"
+		fname := appendfilename + ".1.incr.aof"
+		filepath := path + "/" + fname
 		file, err := os.OpenFile(filepath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o776)
 		if err != nil {
 			fmt.Printf("Error accessing or creating AOF file %s: %v\n", filepath, err)
@@ -63,13 +64,13 @@ func startAofReplication() {
 		}
 		defer file.Close()
 
-		manifpath := path + "/" + fname + ".manifest"
+		manifpath := path + "/" + appendfilename + ".manifest"
 		maniffile, err := os.OpenFile(manifpath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o776)
 		if err != nil {
 			fmt.Printf("Error accessing manifest file %s: %v\n", manifpath, err)
 			return
 		}
-		_, err = maniffile.WriteString(filepath + " seq 1 type i\n")
+		_, err = maniffile.WriteString(fname + " seq 1 type i\n")
 		if err != nil {
 			fmt.Printf("Error writing manifest file %s: %v\n", manifpath, err)
 			return
