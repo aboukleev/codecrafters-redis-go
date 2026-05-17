@@ -2,7 +2,7 @@ package main
 
 import "fmt"
 
-var configParams = make(map[string]string)
+var configParams = make(map[string]*string)
 
 func init() {
 	ping.register()
@@ -60,12 +60,14 @@ var config = command{
 	},
 }
 
-func setConfigParam(name string, value string) {
-	fmt.Printf("Config param %s value %s\n", name, value)
-	configParams[name] = value
+func setConfigParam(name string, value *string) {
+	if value != nil {
+		fmt.Printf("Config param %s value %s\n", name, value)
+		configParams[name] = value
+	}
 }
 
 func getConfigParam(name string) (string, bool) {
 	val, ok := configParams[name]
-	return val, ok
+	return *val, ok
 }

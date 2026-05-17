@@ -19,22 +19,22 @@ func main() {
 	workdir, _ := os.Getwd()
 
 	dir := flag.CommandLine.String("dir", workdir, "path where dbfile is stored")
-	setConfigParam("dir", *dir)
+	setConfigParam("dir", dir)
 	dbfilename := flag.CommandLine.String("dbfilename", "", "the name of dbfile")
-	setConfigParam("dbfilename", *dbfilename)
+	setConfigParam("dbfilename", dbfilename)
 
 	appendonly := flag.CommandLine.String("appendonly", "no",
 		"Controls whether AOF persistence is enabled or disabled")
-	setConfigParam("appendonly", *appendonly)
+	setConfigParam("appendonly", appendonly)
 	appenddirname := flag.CommandLine.String("appenddirname", "appendonlydir",
 		"The subdirectory under dir where AOF and manifest files are stored")
-	setConfigParam("appenddirname", *appenddirname)
+	setConfigParam("appenddirname", appenddirname)
 	appendfilename := flag.CommandLine.String("appendfilename", "appendonly.aof",
 		"The name of the append-only file that records write operations")
-	setConfigParam("appendfilename", *appendfilename)
+	setConfigParam("appendfilename", appendfilename)
 	appendfsync := flag.CommandLine.String("appendfsync", "everysec",
 		"How often buffered writes are flushed to the AOF file on disk")
-	setConfigParam("appendfsync", *appendfsync)
+	setConfigParam("appendfsync", appendfsync)
 
 	flag.Parse()
 
