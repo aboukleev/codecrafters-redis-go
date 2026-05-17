@@ -13,12 +13,23 @@ import (
 
 type lenType int
 
+type writeRes struct {
+	error
+}
+
+type msgWithRespChannel struct {
+	msg
+	resp chan writeRes
+}
+
 const (
 	LENGTH_ZERO lenType = iota
 	LENGTH_ONE
 	LENGTH_FOUR
 	LENGTH_SPECIAL
 )
+
+var aofIn = make(chan msgWithRespChannel)
 
 func loadPersistedState() {
 	dir, ok := getConfigParam("dir")
@@ -79,7 +90,54 @@ func startAofReplication() {
 
 		fmt.Printf("Started saving changes to AOF %s\n", file.Name())
 
+		for {
+			select {
+			case r, ok := <-aofIn:
+				//channel closed
+				if !ok {
+					return
+				}
+				_, err := marshal(r.msg, file)
+				if err != nil {
+					r.resp <- writeRes{err}
+					continue
+				}
+
+				fmt.Printf("Stored to file\n")
+
+				//flush to disk
+				if val, ok := getConfigParam("appendfsync"); ok && val == "always" {
+					err = file.Sync()
+					if err != nil {
+						r.resp <- writeRes{err}
+						continue
+					}
+				}
+
+				r.resp <- writeRes{}
+			case <-time.After(1 * time.Second):
+				if val, ok := getConfigParam("appendfsync"); ok && val != "always" {
+					fmt.Printf("Fsyncing to file\n")
+					file.Sync()
+				}
+			}
+
+		}
+
 	}
+}
+
+func writeToAof(m msg, r result) error {
+	if !r.storeWritten {
+		return nil
+	}
+	respChan := make(chan writeRes, 1)
+	aofIn <- msgWithRespChannel{m, respChan}
+	res, ok := <-respChan
+	if !ok {
+		return nil
+	}
+	return res.error
 }
 
 func loadRdb(r *bufio.Reader) error {

@@ -95,6 +95,10 @@ func handleRequest(m msg, cl *client) error {
 
 	switch cl.role {
 	case CLI:
+		err := writeToAof(m, res)
+		if err != nil {
+			fmt.Printf("%v. Error perstiting command to AOF: %v\n", cl, err)
+		}
 		resendCommandToReplicas(m, res, cl)
 		if _, err := marshal(res.outMsg, cl.conn); err != nil {
 			return err
