@@ -70,7 +70,7 @@ func startAofReplication() {
 			fmt.Printf("Error accessing manifest file %s: %v\n", manifpath, err)
 			return
 		}
-		_, err = maniffile.WriteString(fname + " seq 1 type i\n")
+		_, err = maniffile.WriteString("file " + fname + " seq 1 type i\n")
 		if err != nil {
 			fmt.Printf("Error writing manifest file %s: %v\n", manifpath, err)
 			return
