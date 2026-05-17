@@ -53,10 +53,16 @@ var config = command{
 			return result{}, err
 		}
 		name := args[1]
-		return result{msg{ARR_STRING_T, []string{name, configParams[name]}, 0}, false, nil}, nil
+		val, _ := getConfigParam(name)
+		return result{msg{ARR_STRING_T, []string{name, val}, 0}, false, nil}, nil
 	},
 }
 
 func setConfigParam(name string, value string) {
 	configParams[name] = value
+}
+
+func getConfigParam(name string) (string, bool) {
+	val, ok := configParams[name]
+	return val, ok
 }

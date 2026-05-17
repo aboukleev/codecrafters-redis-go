@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"time"
 )
@@ -18,6 +19,20 @@ const (
 	LENGTH_FOUR
 	LENGTH_SPECIAL
 )
+
+func loadPersistedState() {
+	dir, ok := getConfigParam("dir")
+	dbfilename, ok1 := getConfigParam("dbfilename")
+	if ok && ok1 {
+		f, err := os.Open(dir + "/" + dbfilename)
+		if err != nil {
+			fmt.Printf("Error reading rdb file: %v\n", err)
+		} else {
+			defer f.Close()
+			loadRdb(bufio.NewReader(f))
+		}
+	}
+}
 
 func loadRdb(r *bufio.Reader) error {
 	buf := make([]byte, 9)

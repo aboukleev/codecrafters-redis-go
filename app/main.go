@@ -11,13 +11,32 @@ import (
 )
 
 func main() {
+	//config params
 	portArg := flag.CommandLine.Int("port", 6379, "server port")
+
 	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
+
 	dir := flag.CommandLine.String("dir", "/tmp", "path where dbfile is stored")
+	setConfigParam("dir", *dir)
 	dbfilename := flag.CommandLine.String("dbfilename", "", "the name of dbfile")
+	setConfigParam("dbfilename", *dbfilename)
+
+	appendonly := flag.CommandLine.String("appendonly", "no",
+		"Controls whether AOF persistence is enabled or disabled")
+	setConfigParam("appendonly", *appendonly)
+	appenddirname := flag.CommandLine.String("appenddirname", "appendonlydir",
+		"The subdirectory under dir where AOF and manifest files are stored")
+	setConfigParam("appenddirname", *appenddirname)
+	appendfilename := flag.CommandLine.String("appendfilename", "appendonly.aof",
+		"The name of the append-only file that records write operations")
+	setConfigParam("appendfilename", *appendfilename)
+	appendfsync := flag.CommandLine.String("appendfsync", "everysec",
+		"How often buffered writes are flushed to the AOF file on disk")
+	setConfigParam("appendfsync", *appendfsync)
+
 	flag.Parse()
 
-	loadPersistedState(dir, dbfilename)
+	loadPersistedState()
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {
@@ -53,19 +72,5 @@ func main() {
 			authenticatedByDefault(),
 		}
 		go handleConnection(cl)
-	}
-}
-
-func loadPersistedState(dir *string, dbfilename *string) {
-	if dir != nil && dbfilename != nil {
-		setConfigParam("dir", *dir)
-		setConfigParam("dbfilename", *dbfilename)
-		f, err := os.Open(*dir + "/" + *dbfilename)
-		if err != nil {
-			fmt.Printf("Error reading rdb file: %v\n", err)
-		} else {
-			defer f.Close()
-			loadRdb(bufio.NewReader(f))
-		}
 	}
 }
