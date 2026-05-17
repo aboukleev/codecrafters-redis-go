@@ -39,7 +39,7 @@ func main() {
 	flag.Parse()
 
 	loadPersistedState()
-	go startAofReplication()
+	startAofReplication()
 
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.FormatInt(int64(*portArg), 10))
 	if err != nil {

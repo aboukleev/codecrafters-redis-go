@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -55,75 +56,84 @@ func startAofReplication() {
 		if !ok {
 			return
 		}
+		path := dir + "/" + subdir
+		if err := os.MkdirAll(path, 0o776); err != nil {
+			fmt.Printf("Error accessing or creating AOF dir %s: %v\n", path, err)
+		}
 
 		appendfilename, ok := getConfigParam("appendfilename")
 		if !ok {
 			return
 		}
 
-		path := dir + "/" + subdir
-		if err := os.MkdirAll(path, 0o776); err != nil {
-			fmt.Printf("Error accessing or creating AOF dir %s: %v\n", path, err)
+		manifpath := path + "/" + appendfilename + ".manifest"
+		maniffile, err := os.OpenFile(manifpath, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o776)
+		if err != nil {
+			fmt.Printf("Error accessing manifest file %s: %v\n", manifpath, err)
+			return
 		}
 
-		fname := appendfilename + ".1.incr.aof"
+		seq, err := loadStateFromAof(maniffile, path)
+		if err != nil {
+			fmt.Printf("Error restoring state from AOF: %v\n", err)
+			maniffile.Truncate(0)
+		}
+
+		fname := appendfilename + "." + strconv.Itoa(seq+1) + ".incr.aof"
 		filepath := path + "/" + fname
 		file, err := os.OpenFile(filepath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o776)
 		if err != nil {
 			fmt.Printf("Error accessing or creating AOF file %s: %v\n", filepath, err)
 			return
 		}
-		defer file.Close()
 
-		manifpath := path + "/" + appendfilename + ".manifest"
-		maniffile, err := os.OpenFile(manifpath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o776)
-		if err != nil {
-			fmt.Printf("Error accessing manifest file %s: %v\n", manifpath, err)
-			return
-		}
-		_, err = maniffile.WriteString("file " + fname + " seq 1 type i\n")
+		_, err = maniffile.WriteString("file " + fname + " seq " + strconv.Itoa(seq+1) + " type i\n")
 		if err != nil {
 			fmt.Printf("Error writing manifest file %s: %v\n", manifpath, err)
 			return
 		}
 		maniffile.Close()
 
-		fmt.Printf("Started saving changes to AOF %s\n", file.Name())
+		go receiveAofWrites(file)
+	}
+}
 
-		for {
-			select {
-			case r, ok := <-aofIn:
-				//channel closed
-				if !ok {
-					return
-				}
-				_, err := marshal(r.msg, file)
+func receiveAofWrites(file *os.File) {
+	defer file.Close()
+
+	fmt.Printf("Started saving changes to AOF %s\n", file.Name())
+
+	for {
+		select {
+		case r, ok := <-aofIn:
+			//channel closed
+			if !ok {
+				return
+			}
+			_, err := marshal(r.msg, file)
+			if err != nil {
+				r.resp <- writeRes{err}
+				continue
+			}
+
+			fmt.Printf("Stored to file\n")
+
+			//flush to disk
+			if val, ok := getConfigParam("appendfsync"); ok && val == "always" {
+				err = file.Sync()
 				if err != nil {
 					r.resp <- writeRes{err}
 					continue
 				}
-
-				fmt.Printf("Stored to file\n")
-
-				//flush to disk
-				if val, ok := getConfigParam("appendfsync"); ok && val == "always" {
-					err = file.Sync()
-					if err != nil {
-						r.resp <- writeRes{err}
-						continue
-					}
-				}
-
-				r.resp <- writeRes{}
-			case <-time.After(1 * time.Second):
-				if val, ok := getConfigParam("appendfsync"); ok && val != "always" {
-					fmt.Printf("Fsyncing to file\n")
-					file.Sync()
-				}
 			}
 
+			r.resp <- writeRes{}
+		case <-time.After(1 * time.Second):
+			if val, ok := getConfigParam("appendfsync"); ok && val != "always" {
+				fmt.Printf("Fsyncing to file\n")
+				file.Sync()
+			}
 		}
-
 	}
 }
 
@@ -141,6 +151,66 @@ func writeToAof(m msg, r result) error {
 		return nil
 	}
 	return res.error
+}
+
+// returns seq of the last file
+func loadStateFromAof(manifestFile *os.File, dir string) (int, error) {
+	r := bufio.NewReader(manifestFile)
+	last := 0
+	for {
+		l, err := r.ReadString('\n')
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+		inf := strings.Split(l, " ")
+		//file appendonly.aof.1.incr.aof seq 1 type i
+		if len(inf) != 6 {
+			return 0, errors.New("Bad AOF metainfo")
+		}
+		fileName := inf[1]
+		seq, err := strconv.Atoi(inf[3])
+		if err != nil {
+			return 0, err
+		}
+		last = seq
+
+		if err := loadAof(dir + "/" + fileName); err != nil {
+			return 0, err
+		}
+	}
+	return last, nil
+}
+
+func loadAof(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r := bufio.NewReader(f)
+	for {
+		m, err := parseMsg(r)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if m.msgType != ARR_STRING_T || len(m.val.([]string)) == 0 {
+			return errors.New("Bad command in AOF.")
+		}
+		name := strings.ToUpper(m.val.([]string)[0])
+		cmd, ok := commands[name]
+		if !ok {
+			return errors.New("Unsupported command " + name)
+		}
+		if _, err = cmd.handler(nil, m); err != nil {
+			return err
+		}
+	}
 }
 
 func loadRdb(r *bufio.Reader) error {
