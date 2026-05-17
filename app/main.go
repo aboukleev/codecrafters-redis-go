@@ -16,7 +16,9 @@ func main() {
 
 	replicaFlag := flag.CommandLine.String("replicaof", "", "run as a replica of a master")
 
-	dir := flag.CommandLine.String("dir", "/tmp", "path where dbfile is stored")
+	workdir, _ := os.Getwd()
+
+	dir := flag.CommandLine.String("dir", workdir, "path where dbfile is stored")
 	setConfigParam("dir", *dir)
 	dbfilename := flag.CommandLine.String("dbfilename", "", "the name of dbfile")
 	setConfigParam("dbfilename", *dbfilename)
