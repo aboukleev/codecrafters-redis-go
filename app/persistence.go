@@ -34,6 +34,23 @@ func loadPersistedState() {
 	}
 }
 
+func startAofReplication() {
+	if val, ok := getConfigParam("appendonly"); ok && val == "yes" {
+		dir, ok := getConfigParam("dir")
+		if !ok {
+			return
+		}
+		file, ok := getConfigParam("appenddirname")
+		if !ok {
+			return
+		}
+		path := dir + "/" + file
+		if err := os.MkdirAll(dir+"/"+file, 0o600); err != nil {
+			fmt.Printf("Error accessing or creating AOF dir %s: %v", path, err)
+		}
+	}
+}
+
 func loadRdb(r *bufio.Reader) error {
 	buf := make([]byte, 9)
 	if _, err := io.ReadFull(r, buf); err != nil {

@@ -62,7 +62,7 @@ var config = command{
 
 func setConfigParam(name string, value *string) {
 	if value != nil {
-		fmt.Printf("Config param %s value %s\n", name, value)
+		fmt.Printf("Config param %s value %s\n", name, *value)
 		configParams[name] = value
 	}
 }
