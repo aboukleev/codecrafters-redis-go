@@ -1,5 +1,7 @@
 package main
 
+import "fmt"
+
 var configParams = make(map[string]string)
 
 func init() {
@@ -59,6 +61,7 @@ var config = command{
 }
 
 func setConfigParam(name string, value string) {
+	fmt.Printf("Config param %s value %s\n", name, value)
 	configParams[name] = value
 }
 
