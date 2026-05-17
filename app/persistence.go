@@ -128,6 +128,9 @@ func startAofReplication() {
 }
 
 func writeToAof(m msg, r result) error {
+	if val, ok := getConfigParam("appendonly"); !ok || val != "yes" {
+		return nil
+	}
 	if !r.storeWritten {
 		return nil
 	}
