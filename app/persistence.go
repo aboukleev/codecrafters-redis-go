@@ -40,14 +40,30 @@ func startAofReplication() {
 		if !ok {
 			return
 		}
-		file, ok := getConfigParam("appenddirname")
+		subdir, ok := getConfigParam("appenddirname")
 		if !ok {
 			return
 		}
-		path := dir + "/" + file
-		if err := os.MkdirAll(dir+"/"+file, 0o600); err != nil {
-			fmt.Printf("Error accessing or creating AOF dir %s: %v", path, err)
+
+		fname, ok := getConfigParam("appendfilename")
+		if !ok {
+			return
 		}
+
+		path := dir + "/" + subdir
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			fmt.Printf("Error accessing or creating AOF dir %s: %v\n", path, err)
+		}
+
+		filepath := path + "/" + fname + ".1.incr.aof"
+		file, err := os.OpenFile(filepath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			fmt.Printf("Error accessing or creating AOF file %s: %v\n", filepath, err)
+			return
+		}
+		fmt.Printf("Started saving changes to AOF %s\n", file.Name())
+		defer file.Close()
+
 	}
 }
 
